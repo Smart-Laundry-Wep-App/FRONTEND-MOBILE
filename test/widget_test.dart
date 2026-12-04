@@ -46,9 +46,9 @@ void main() {
 
     expect(find.text('Detail Pesanan'), findsOneWidget);
     expect(find.text('Cuci Selimut'), findsOneWidget);
-    expect(find.text('Rp. 10.000/pcs'), findsOneWidget);
-    expect(find.text('1 pcs'), findsOneWidget);
-    expect(find.text('Jumlah'), findsOneWidget);
+    expect(find.text('Rp 25.000/pcs'), findsOneWidget);
+    expect(find.text('Jumlah Item'), findsOneWidget);
+    expect(find.text('1 pcs × Rp 25.000'), findsOneWidget);
 
     await tester.tap(find.text('Lanjut'));
     await tester.pumpAndSettle();
@@ -56,15 +56,53 @@ void main() {
     expect(find.text('1 pcs'), findsOneWidget);
   });
 
-  testWidgets('Cuci Kering uses kilogram units', (WidgetTester tester) async {
+  testWidgets('Cuci Kering uses kilogram units and supports weighing methods', (
+    WidgetTester tester,
+  ) async {
     final order = LaundryOrderDraft();
     await tester.pumpWidget(
       MaterialApp(home: OrderDetailsScreen(order: order)),
     );
 
-    expect(find.text('Rp. 10.000/kg'), findsOneWidget);
-    expect(find.text('1 kg'), findsOneWidget);
+    expect(find.text('Rp 10.000/kg'), findsOneWidget);
     expect(find.text('Cuci Kering - Reguler'), findsOneWidget);
+    expect(find.text('Metode Penimbangan'), findsOneWidget);
+    expect(find.text('Timbang Sendiri'), findsOneWidget);
+    expect(find.text('Timbang di Toko'), findsOneWidget);
+    expect(find.text('Jumlah Berat'), findsOneWidget);
+    expect(find.text('1 kg × Rp 10.000'), findsOneWidget);
+    expect(find.text('Tersedia'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('weighing-method-store')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('store-weighing-info-banner')), findsOneWidget);
+    expect(find.text('Penimbangan di Toko'), findsOneWidget);
+    expect(find.text('Jumlah Berat'), findsNothing);
+    expect(find.text('Total Harga Pembayaran'), findsNothing);
+
+    await tester.tap(find.text('Lanjut'));
+    await tester.pumpAndSettle();
+    expect(find.text('Timbang di Toko'), findsOneWidget);
+    expect(find.text('Dihitung petugas'), findsOneWidget);
+    expect(find.text('Buat Pesanan'), findsOneWidget);
+  });
+
+  testWidgets('Cuci Express renders estimation badge and existing price', (
+    WidgetTester tester,
+  ) async {
+    final order = LaundryOrderDraft()
+      ..service = 'Cuci Express'
+      ..quantity = 2;
+    await tester.pumpWidget(
+      MaterialApp(home: OrderDetailsScreen(order: order)),
+    );
+
+    expect(find.text('Cuci Express'), findsOneWidget);
+    expect(find.text('Rp 15.000/kg'), findsOneWidget);
+    expect(find.text('Estimasi 6 Jam'), findsOneWidget);
+    expect(find.text('2 kg × Rp 15.000'), findsOneWidget);
+    expect(find.text('Rp 30.000'), findsOneWidget);
   });
 
   testWidgets('Tracking map opens fullscreen and returns to tracking', (

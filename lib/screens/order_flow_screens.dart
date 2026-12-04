@@ -11,9 +11,12 @@ import '../widgets/custom_icons.dart';
 import 'dashboard_screen.dart';
 import 'midtrans_webview_screen.dart';
 
+enum WeighingMethod { self, store }
+
 class LaundryOrderDraft {
   String service = 'Cuci Kering';
   bool delivery = false;
+  WeighingMethod weighingMethod = WeighingMethod.self;
   double quantity = 1.0;
   DateTime pickupDate = DateTime.now();
   String pickupTime = '06.00 - 10.00';
@@ -23,9 +26,26 @@ class LaundryOrderDraft {
   /// Midtrans dan mengecek status pembayaran.
   String? orderCode;
 
+  bool get isStoreWeighing => weighingMethod == WeighingMethod.store;
+  String get weighingMethodCode => isStoreWeighing ? 'store' : 'self';
+  String get weighingMethodLabel => isStoreWeighing
+      ? LanguageService.text('Timbang di Toko', 'Weigh at Store')
+      : LanguageService.text('Timbang Sendiri', 'Self Weigh');
+
   bool get isKiloService =>
       service == 'Cuci Kering' || service == 'Cuci Express';
   String get unit => isKiloService ? 'kg' : 'pcs';
+
+  String get estimatedDurationLabel => switch (service) {
+    'Cuci Express' => LanguageService.text('Estimasi 6 Jam', 'Est. 6 Hours'),
+    'Cuci Kering' => LanguageService.text('Estimasi 2 Hari', 'Est. 2 Days'),
+    'Cuci Selimut' ||
+    'Cuci Bed Cover' ||
+    'Cuci Boneka' ||
+    'Cuci Sepatu' => LanguageService.text('Estimasi 2-3 Hari', 'Est. 2-3 Days'),
+    'Wenter Pakaian' => LanguageService.text('Estimasi 3 Hari', 'Est. 3 Days'),
+    _ => LanguageService.text('Estimasi 2 Hari', 'Est. 2 Days'),
+  };
 
   int get pricePerUnit => switch (service) {
     'Cuci Kering' => 10000,
@@ -455,10 +475,15 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     return ListenableBuilder(
       listenable: LanguageService.instance,
       builder: (context, _) {
+        final isStoreWeighing = widget.order.isStoreWeighing;
         return _OrderPage(
           title: LanguageService.text('Detail Pesanan', 'Order Details'),
+          headerPadding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+          contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+          bottomPadding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
           bottom: _ContinueButton(
             label: LanguageService.text('Lanjut', 'Continue'),
+            pill: true,
             onPressed: _continue,
           ),
           child: Column(
@@ -466,182 +491,480 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
             children: [
               _SectionTitle(
                 LanguageService.text('Detail Layanan', 'Service Details'),
+                fontSize: 15,
               ),
-          const SizedBox(height: 14),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 18),
-            decoration: _cardDecoration(),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  widget.order.serviceDisplayName,
-                  style: const TextStyle(
-                    fontFamily: 'Poppins',
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.primary,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  widget.order.priceLabel,
-                  style: TextStyle(
-                    fontFamily: 'Poppins',
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.primary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 26),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(
-                child: _SectionTitle(
-                  LanguageService.text('Jumlah', 'Quantity'),
-                ),
-              ),
-              // Input angka / desimal langsung
+              const SizedBox(height: 10),
               Container(
-                width: 72,
-                height: 38,
-                alignment: Alignment.center,
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 16,
+                ),
                 decoration: BoxDecoration(
-                  color: AppColors.inputFill,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: const Color(0xFF8C91E8), width: 1),
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.cardBorder, width: 1),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.03),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
                 ),
-                child: TextField(
-                  controller: _qtyController,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontFamily: 'Poppins',
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.primary,
-                  ),
-                  decoration: const InputDecoration(
-                    isDense: true,
-                    contentPadding: EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-                    border: InputBorder.none,
-                  ),
-                  onChanged: _onQtyChanged,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                widget.order.unit,
-                style: const TextStyle(
-                  fontFamily: 'Poppins',
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.primary,
-                ),
-              ),
-              const SizedBox(width: 12),
-              _QuantityButton(
-                icon: Icons.remove,
-                onPressed: widget.order.quantity > 0.1
-                    ? () => _updateQuantity(widget.order.quantity - (widget.order.isKiloService ? 0.1 : 1.0))
-                    : null,
-              ),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 4),
-                child: Text('-', style: TextStyle(color: AppColors.primary)),
-              ),
-              _QuantityButton(
-                icon: Icons.add,
-                onPressed: () => _updateQuantity(widget.order.quantity + (widget.order.isKiloService ? 0.1 : 1.0)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          // Total Harga Langsung (Live Price Calculation)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF1F3FD),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: const Color(0xFFC7CDFA), width: 1),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: Row(
                   children: [
-                    Text(
-                      LanguageService.text(
-                        'Total Harga Pembayaran',
-                        'Total Payment',
-                      ),
-                      style: const TextStyle(
-                        fontFamily: 'Poppins',
-                        fontSize: 11,
-                        color: AppColors.textMuted,
-                        fontWeight: FontWeight.w500,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            widget.order.serviceDisplayName,
+                            style: const TextStyle(
+                              fontFamily: 'Poppins',
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            widget.order.priceLabel,
+                            style: const TextStyle(
+                              fontFamily: 'Poppins',
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    Text(
-                      '${widget.order.quantityLabel} × Rp ${_formatCurrency(widget.order.pricePerUnit)}',
-                      style: const TextStyle(
-                        fontFamily: 'Poppins',
-                        fontSize: 10,
-                        color: AppColors.primary,
+                    const SizedBox(width: 12),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEEF1FD),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        widget.order.estimatedDurationLabel,
+                        style: const TextStyle(
+                          fontFamily: 'Poppins',
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primary,
+                        ),
                       ),
                     ),
                   ],
                 ),
-                Text(
-                  'Rp ${_formatCurrency(widget.order.total)}',
-                  style: const TextStyle(
-                    fontFamily: 'Poppins',
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.primary,
+              ),
+              const SizedBox(height: 22),
+              _SectionTitle(
+                LanguageService.text(
+                  'Metode Penimbangan',
+                  'Weighing Method',
+                ),
+                fontSize: 15,
+              ),
+              const SizedBox(height: 10),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _WeighingMethodCard(
+                        key: const Key('weighing-method-self'),
+                        selected: !isStoreWeighing,
+                        icon: Icons.shopping_bag_outlined,
+                        title: LanguageService.text(
+                          'Timbang Sendiri',
+                          'Self Weigh',
+                        ),
+                        subtitle: LanguageService.text(
+                          'Input perkiraan berat',
+                          'Enter estimated weight',
+                        ),
+                        onTap: () => setState(
+                          () => widget.order.weighingMethod =
+                              WeighingMethod.self,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _WeighingMethodCard(
+                        key: const Key('weighing-method-store'),
+                        selected: isStoreWeighing,
+                        icon: Icons.storefront_outlined,
+                        title: LanguageService.text(
+                          'Timbang di Toko',
+                          'Weigh at Store',
+                        ),
+                        subtitle: LanguageService.text(
+                          'Dihitung oleh petugas',
+                          'Calculated by staff',
+                        ),
+                        onTap: () => setState(
+                          () => widget.order.weighingMethod =
+                              WeighingMethod.store,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+              if (!isStoreWeighing) ...[
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: _SectionTitle(
+                        widget.order.isKiloService
+                            ? LanguageService.text(
+                                'Jumlah Berat',
+                                'Total Weight',
+                              )
+                            : LanguageService.text('Jumlah Item', 'Item Count'),
+                        fontSize: 15,
+                      ),
+                    ),
+                    Container(
+                      width: 64,
+                      height: 36,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: AppColors.primary,
+                          width: 1.3,
+                        ),
+                      ),
+                      child: TextField(
+                        controller: _qtyController,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontFamily: 'Poppins',
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primary,
+                        ),
+                        decoration: const InputDecoration(
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 6,
+                          ),
+                          border: InputBorder.none,
+                        ),
+                        onChanged: _onQtyChanged,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      widget.order.unit,
+                      style: const TextStyle(
+                        fontFamily: 'Poppins',
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    _QuantityButton(
+                      icon: Icons.remove,
+                      onPressed: widget.order.quantity > 0.1
+                          ? () => _updateQuantity(
+                              widget.order.quantity -
+                                  (widget.order.isKiloService ? 0.1 : 1.0),
+                            )
+                          : null,
+                    ),
+                    const SizedBox(width: 8),
+                    _QuantityButton(
+                      icon: Icons.add,
+                      onPressed: () => _updateQuantity(
+                        widget.order.quantity +
+                            (widget.order.isKiloService ? 0.1 : 1.0),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 14,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEEF1FD),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: const Color(0xFFDCE2FA),
+                      width: 1,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              LanguageService.text(
+                                'Total Harga Pembayaran',
+                                'Total Payment',
+                              ),
+                              style: const TextStyle(
+                                fontFamily: 'Poppins',
+                                fontSize: 11.5,
+                                color: AppColors.textMuted,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${widget.order.quantityLabel} × Rp ${_formatCurrency(widget.order.pricePerUnit)}',
+                              style: const TextStyle(
+                                fontFamily: 'Poppins',
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Text(
+                        'Rp ${_formatCurrency(widget.order.total)}',
+                        style: const TextStyle(
+                          fontFamily: 'Poppins',
+                          fontSize: 16.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ] else ...[
+                Container(
+                  key: const Key('store-weighing-info-banner'),
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 14,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFFBEB),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: const Color(0xFFFDE68A),
+                      width: 1,
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        Icons.info,
+                        color: Color(0xFFF59E0B),
+                        size: 22,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              LanguageService.text(
+                                'Penimbangan di Toko',
+                                'In-Store Weighing',
+                              ),
+                              style: const TextStyle(
+                                fontFamily: 'Poppins',
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF92400E),
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              LanguageService.text(
+                                'Satuan berat tidak perlu diisi sekarang.\nTotal biaya dihitung setelah ditimbang petugas.',
+                                'Weight does not need to be entered now.\nTotal cost will be calculated after weighing by staff.',
+                              ),
+                              style: const TextStyle(
+                                fontFamily: 'Poppins',
+                                fontSize: 11,
+                                height: 1.45,
+                                color: Color(0xFFB45309),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
-            ),
+              const SizedBox(height: 24),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  _SectionTitle(
+                    LanguageService.text(
+                      'Jadwal Pengambilan',
+                      'Pickup Schedule',
+                    ),
+                    fontSize: 15,
+                  ),
+                  Text(
+                    LanguageService.text(
+                      'Pilih tanggal & slot waktu',
+                      'Choose date & time slot',
+                    ),
+                    style: const TextStyle(
+                      fontFamily: 'Poppins',
+                      fontSize: 11,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              _ScheduleTile(
+                icon: Icons.calendar_today_outlined,
+                overline: LanguageService.text(
+                  'TANGGAL PENGAMBILAN',
+                  'PICKUP DATE',
+                ),
+                label: _dateLabelWithDay(widget.order.pickupDate),
+                onTap: _selectDate,
+              ),
+              const SizedBox(height: 10),
+              _ScheduleTile(
+                icon: Icons.access_time_rounded,
+                overline: LanguageService.text(
+                  'JAM PENGAMBILAN',
+                  'PICKUP TIME',
+                ),
+                label: '${widget.order.pickupTime} WIB',
+                statusBadge: LanguageService.text('Tersedia', 'Available'),
+                onTap: _selectTime,
+              ),
+            ],
           ),
-          const SizedBox(height: 32),
-          _SectionTitle(
-            LanguageService.text('Jadwal Pengambilan', 'Pickup Schedule'),
-          ),
-          const SizedBox(height: 14),
-          _ScheduleTile(
-            icon: Icons.calendar_month_outlined,
-            label: _dateLabel(widget.order.pickupDate),
-            onTap: _selectDate,
-          ),
-          const SizedBox(height: 14),
-          _ScheduleTile(
-            icon: Icons.access_time_rounded,
-            label: widget.order.pickupTime,
-            onTap: _selectTime,
-          ),
-        ],
-      ),
-    );
+        );
       },
     );
   }
 }
 
-class OrderConfirmationScreen extends StatelessWidget {
+class OrderConfirmationScreen extends StatefulWidget {
   const OrderConfirmationScreen({super.key, required this.order});
 
   final LaundryOrderDraft order;
 
   @override
+  State<OrderConfirmationScreen> createState() =>
+      _OrderConfirmationScreenState();
+}
+
+class _OrderConfirmationScreenState extends State<OrderConfirmationScreen> {
+  bool _submitting = false;
+
+  Future<void> _placeStoreWeighingOrder() async {
+    if (_submitting) return;
+    setState(() => _submitting = true);
+
+    try {
+      if (widget.order.orderCode == null) {
+        if (!await ApiService.instance.hasSession) {
+          throw ApiException(
+            LanguageService.text(
+              'Silakan masuk terlebih dahulu untuk membuat pesanan.',
+              'Please sign in first to place an order.',
+            ),
+          );
+        }
+
+        final date = widget.order.pickupDate;
+        final pickupDate =
+            '${date.year.toString().padLeft(4, '0')}-'
+            '${date.month.toString().padLeft(2, '0')}-'
+            '${date.day.toString().padLeft(2, '0')}';
+
+        final created = await ApiService.instance.createOrder({
+          'service_name': widget.order.service,
+          'delivery': widget.order.delivery,
+          'category_type':
+              widget.order.delivery ? 'delivery' : 'pickup_outlet',
+          'weighing_method': widget.order.weighingMethodCode,
+          'quantity': 0,
+          'pickup_date': pickupDate,
+          'pickup_time': widget.order.pickupTime,
+          'payment_method': widget.order.paymentMethod.toUpperCase(),
+        });
+
+        final code = created['order_code'] as String?;
+        if (code == null || code.isEmpty) {
+          throw ApiException(
+            LanguageService.text(
+              'Pesanan gagal dibuat oleh backend.',
+              'Failed to create order on backend.',
+            ),
+          );
+        }
+        widget.order.orderCode = code;
+      }
+
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => StoreWeighingSuccessScreen(order: widget.order),
+        ),
+      );
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.message),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${LanguageService.text('Gagal membuat pesanan', 'Failed to place order')}: $error',
+          ),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final order = widget.order;
+    final isStore = order.isStoreWeighing;
+
     return ListenableBuilder(
       listenable: LanguageService.instance,
       builder: (context, _) {
@@ -651,14 +974,20 @@ class OrderConfirmationScreen extends StatelessWidget {
             'Order Confirmation',
           ),
           bottom: _ContinueButton(
-            label: LanguageService.text('Bayar Sekarang', 'Pay Now'),
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => OrderPaymentScreen(order: order),
-                ),
-              );
-            },
+            label: isStore
+                ? (_submitting
+                    ? LanguageService.text('Memproses...', 'Processing...')
+                    : LanguageService.text('Buat Pesanan', 'Place Order'))
+                : LanguageService.text('Bayar Sekarang', 'Pay Now'),
+            onPressed: isStore
+                ? (_submitting ? null : _placeStoreWeighingOrder)
+                : () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => OrderPaymentScreen(order: order),
+                      ),
+                    );
+                  },
           ),
           child: Container(
             width: double.infinity,
@@ -687,10 +1016,35 @@ class OrderConfirmationScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 12),
-                _SummaryRow(order.quantitySummaryLabel, order.quantityLabel),
+                if (order.orderCode != null)
+                  _SummaryRow(
+                    LanguageService.text('Kode Pesanan', 'Order Code'),
+                    order.orderCode!,
+                  ),
+                _SummaryRow(
+                  LanguageService.text(
+                    'Metode Penimbangan',
+                    'Weighing Method',
+                  ),
+                  order.weighingMethodLabel,
+                ),
+                _SummaryRow(
+                  order.quantitySummaryLabel,
+                  isStore
+                      ? LanguageService.text(
+                          'Dihitung petugas',
+                          'Calculated by staff',
+                        )
+                      : order.quantityLabel,
+                ),
                 _SummaryRow(
                   LanguageService.text('Total harga', 'Total price'),
-                  'Rp ${_formatCurrency(order.total)}',
+                  isStore
+                      ? LanguageService.text(
+                          'Setelah ditimbang',
+                          'After weighing',
+                        )
+                      : 'Rp ${_formatCurrency(order.total)}',
                 ),
                 _SummaryRow(
                   LanguageService.text('Ongkir', 'Shipping'),
@@ -714,10 +1068,23 @@ class OrderConfirmationScreen extends StatelessWidget {
                 const SizedBox(height: 20),
                 _outlinedSummaryRow(
                   'Total',
-                  'Rp ${_formatCurrency(order.total)}',
+                  isStore
+                      ? LanguageService.text(
+                          'Setelah ditimbang',
+                          'After weighing',
+                        )
+                      : 'Rp ${_formatCurrency(order.total)}',
                 ),
                 const SizedBox(height: 18),
-                _outlinedSummaryRow(LanguageService.text('Bayar', 'Pay'), ''),
+                _outlinedSummaryRow(
+                  isStore
+                      ? LanguageService.text(
+                          'Menunggu Penimbangan',
+                          'Awaiting Weighing',
+                        )
+                      : LanguageService.text('Bayar', 'Pay'),
+                  '',
+                ),
               ],
             ),
           ),
@@ -791,7 +1158,8 @@ class _OrderPaymentScreenState extends State<OrderPaymentScreen> {
       'service_name': widget.order.service,
       'delivery': widget.order.delivery,
       'category_type': widget.order.delivery ? 'delivery' : 'pickup_outlet',
-      'quantity': widget.order.quantity,
+      'weighing_method': widget.order.weighingMethodCode,
+      'quantity': widget.order.isStoreWeighing ? 0 : widget.order.quantity,
       'pickup_date': pickupDate,
       'pickup_time': widget.order.pickupTime,
       'payment_method': _paymentMethod,
@@ -1315,6 +1683,104 @@ class PaymentSuccessScreen extends StatelessWidget {
   }
 }
 
+class StoreWeighingSuccessScreen extends StatelessWidget {
+  const StoreWeighingSuccessScreen({super.key, required this.order});
+
+  final LaundryOrderDraft order;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: LanguageService.instance,
+      builder: (context, _) {
+        return _OrderPage(
+          title: LanguageService.text('PESANAN DIBUAT', 'ORDER PLACED'),
+          bottom: _ContinueButton(
+            label: LanguageService.text('Check Pesanan', 'Check Order'),
+            pill: true,
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => PaidOrderSummaryScreen(order: order),
+                ),
+              );
+            },
+          ),
+          child: Center(
+            child: Container(
+              width: double.infinity,
+              constraints: const BoxConstraints(minHeight: 260),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 34),
+              decoration: _cardDecoration(),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(
+                    Icons.check_circle_outline_rounded,
+                    size: 78,
+                    color: Color(0xFF00C853),
+                  ),
+                  const SizedBox(height: 24),
+                  if (order.orderCode != null) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEEF1FD),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        order.orderCode!,
+                        style: const TextStyle(
+                          fontFamily: 'Poppins',
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  Text(
+                    LanguageService.text(
+                      'Pesanan berhasil dibuat!\nMenunggu penimbangan petugas.',
+                      'Order placed successfully!\nAwaiting staff weighing.',
+                    ),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontFamily: 'Poppins',
+                      fontSize: 17,
+                      height: 1.35,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textDark,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    LanguageService.text(
+                      'Total biaya akan dihitung setelah cucian ditimbang di toko.',
+                      'Total cost will be calculated after your laundry is weighed at the store.',
+                    ),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontFamily: 'Poppins',
+                      fontSize: 12,
+                      height: 1.45,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class PaidOrderSummaryScreen extends StatelessWidget {
   const PaidOrderSummaryScreen({super.key, required this.order});
 
@@ -1363,10 +1829,35 @@ class PaidOrderSummaryScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 12),
-                _SummaryRow(order.quantitySummaryLabel, order.quantityLabel),
+                if (order.orderCode != null)
+                  _SummaryRow(
+                    LanguageService.text('Kode Pesanan', 'Order Code'),
+                    order.orderCode!,
+                  ),
+                _SummaryRow(
+                  LanguageService.text(
+                    'Metode Penimbangan',
+                    'Weighing Method',
+                  ),
+                  order.weighingMethodLabel,
+                ),
+                _SummaryRow(
+                  order.quantitySummaryLabel,
+                  order.isStoreWeighing
+                      ? LanguageService.text(
+                          'Dihitung petugas',
+                          'Calculated by staff',
+                        )
+                      : order.quantityLabel,
+                ),
                 _SummaryRow(
                   LanguageService.text('Total harga', 'Total price'),
-                  'Rp ${_formatCurrency(order.total)}',
+                  order.isStoreWeighing
+                      ? LanguageService.text(
+                          'Setelah ditimbang',
+                          'After weighing',
+                        )
+                      : 'Rp ${_formatCurrency(order.total)}',
                 ),
                 _SummaryRow(
                   LanguageService.text('Ongkir', 'Shipping'),
@@ -1389,7 +1880,12 @@ class PaidOrderSummaryScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 18),
                 _outlinedSummaryRow(
-                  LanguageService.text('Sedang di proses', 'In progress'),
+                  order.isStoreWeighing
+                      ? LanguageService.text(
+                          'Menunggu Penimbangan Petugas',
+                          'Awaiting Staff Weighing',
+                        )
+                      : LanguageService.text('Sedang di proses', 'In progress'),
                   '',
                 ),
               ],
@@ -1406,11 +1902,17 @@ class _OrderPage extends StatelessWidget {
     required this.title,
     required this.child,
     required this.bottom,
+    this.headerPadding = const EdgeInsets.fromLTRB(28, 24, 28, 18),
+    this.contentPadding = const EdgeInsets.fromLTRB(24, 32, 24, 24),
+    this.bottomPadding = const EdgeInsets.fromLTRB(26, 12, 26, 28),
   });
 
   final String title;
   final Widget child;
   final Widget bottom;
+  final EdgeInsetsGeometry headerPadding;
+  final EdgeInsetsGeometry contentPadding;
+  final EdgeInsetsGeometry bottomPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -1420,7 +1922,7 @@ class _OrderPage extends StatelessWidget {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(28, 24, 28, 18),
+              padding: headerPadding,
               child: Row(
                 children: [
                   InkWell(
@@ -1432,7 +1934,7 @@ class _OrderPage extends StatelessWidget {
                       child: Icon(
                         Icons.arrow_back_rounded,
                         color: Colors.white,
-                        size: 25,
+                        size: 22,
                       ),
                     ),
                   ),
@@ -1443,10 +1945,10 @@ class _OrderPage extends StatelessWidget {
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           fontFamily: 'Poppins',
-                          fontSize: 22,
+                          fontSize: 20,
                           fontWeight: FontWeight.w800,
                           color: AppColors.primary,
-                          letterSpacing: 1.1,
+                          letterSpacing: 0.6,
                         ),
                       ),
                     ),
@@ -1457,12 +1959,12 @@ class _OrderPage extends StatelessWidget {
             ),
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
+                padding: contentPadding,
                 child: child,
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(26, 12, 26, 28),
+              padding: bottomPadding,
               child: bottom,
             ),
           ],
@@ -1473,19 +1975,125 @@ class _OrderPage extends StatelessWidget {
 }
 
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.text);
+  const _SectionTitle(this.text, {this.fontSize = 17});
 
   final String text;
+  final double fontSize;
 
   @override
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: const TextStyle(
+      style: TextStyle(
         fontFamily: 'Poppins',
-        fontSize: 17,
+        fontSize: fontSize,
         fontWeight: FontWeight.w700,
         color: AppColors.textDark,
+      ),
+    );
+  }
+}
+
+class _WeighingMethodCard extends StatelessWidget {
+  const _WeighingMethodCard({
+    super.key,
+    required this.selected,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final bool selected;
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected ? AppColors.primary : const Color(0xFFE2E8F0),
+              width: selected ? 1.5 : 1,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.02),
+                blurRadius: 6,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    icon,
+                    size: 22,
+                    color: selected ? AppColors.primary : AppColors.textMuted,
+                  ),
+                  Container(
+                    width: 18,
+                    height: 18,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: selected
+                            ? AppColors.primary
+                            : const Color(0xFF94A3B8),
+                        width: 1.6,
+                      ),
+                    ),
+                    alignment: Alignment.center,
+                    child: selected
+                        ? Container(
+                            width: 10,
+                            height: 10,
+                            decoration: const BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: AppColors.primary,
+                            ),
+                          )
+                        : null,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                title,
+                style: TextStyle(
+                  fontFamily: 'Poppins',
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: selected ? AppColors.primary : AppColors.textDark,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: const TextStyle(
+                  fontFamily: 'Poppins',
+                  fontSize: 10,
+                  color: AppColors.textMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1580,33 +2188,40 @@ class _SelectableCard extends StatelessWidget {
 }
 
 class _ContinueButton extends StatelessWidget {
-  const _ContinueButton({required this.label, required this.onPressed});
+  const _ContinueButton({
+    required this.label,
+    required this.onPressed,
+    this.pill = false,
+  });
 
   final String label;
   final VoidCallback? onPressed;
+  final bool pill;
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
       width: double.infinity,
-      height: 66,
+      height: pill ? 54 : 66,
       child: ElevatedButton(
         onPressed: onPressed,
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.primary,
           foregroundColor: Colors.white,
-          elevation: 2,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
-          ),
+          elevation: pill ? 0 : 2,
+          shape: pill
+              ? const StadiumBorder()
+              : RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                ),
         ),
         child: Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: 'Poppins',
-            fontSize: 21,
+            fontSize: pill ? 17 : 21,
             fontWeight: FontWeight.w700,
-            letterSpacing: 1,
+            letterSpacing: pill ? 0.3 : 1,
           ),
         ),
       ),
@@ -1624,20 +2239,29 @@ class _QuantityButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 48,
-      height: 40,
-      child: ElevatedButton(
-        onPressed: onPressed,
-        style: ElevatedButton.styleFrom(
-          backgroundColor: const Color(0xFFFAFAFA),
-          foregroundColor: AppColors.primary,
-          elevation: 2,
-          padding: EdgeInsets.zero,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+      width: 34,
+      height: 34,
+      child: Material(
+        color: const Color(0xFFF3F5FE),
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: BorderRadius.circular(8),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: const Color(0xFFD8DFFC), width: 1),
+            ),
+            alignment: Alignment.center,
+            child: Icon(
+              icon,
+              size: 18,
+              color: onPressed == null
+                  ? AppColors.textHint
+                  : AppColors.primary,
+            ),
           ),
         ),
-        child: Icon(icon, size: 18),
       ),
     );
   }
@@ -1646,54 +2270,105 @@ class _QuantityButton extends StatelessWidget {
 class _ScheduleTile extends StatelessWidget {
   const _ScheduleTile({
     required this.icon,
+    required this.overline,
     required this.label,
     required this.onTap,
+    this.statusBadge,
   });
 
   final IconData icon;
+  final String overline;
   final String label;
   final VoidCallback onTap;
+  final String? statusBadge;
 
   @override
   Widget build(BuildContext context) {
     return Material(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(17),
+      borderRadius: BorderRadius.circular(14),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(17),
+        borderRadius: BorderRadius.circular(14),
         child: Container(
-          height: 72,
-          padding: const EdgeInsets.symmetric(horizontal: 24),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(17),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.cardBorder, width: 1),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.08),
-                blurRadius: 7,
-                offset: const Offset(0, 3),
+                color: Colors.black.withValues(alpha: 0.03),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
               ),
             ],
           ),
           child: Row(
             children: [
-              Icon(icon, color: AppColors.primary, size: 32),
-              const SizedBox(width: 18),
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEEF1FD),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                alignment: Alignment.center,
+                child: Icon(icon, color: AppColors.primary, size: 20),
+              ),
+              const SizedBox(width: 14),
               Expanded(
-                child: Text(
-                  label,
-                  style: const TextStyle(
-                    fontFamily: 'Poppins',
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.primary,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      overline,
+                      style: const TextStyle(
+                        fontFamily: 'Poppins',
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textMuted,
+                        letterSpacing: 0.4,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      label,
+                      style: const TextStyle(
+                        fontFamily: 'Poppins',
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ],
                 ),
               ),
+              if (statusBadge != null) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFDCFCE7),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    statusBadge!,
+                    style: const TextStyle(
+                      fontFamily: 'Poppins',
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF15803D),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
               const Icon(
                 Icons.chevron_right_rounded,
-                color: AppColors.primaryLight,
-                size: 24,
+                color: AppColors.primary,
+                size: 20,
               ),
             ],
           ),
@@ -1818,6 +2493,29 @@ String _dateLabel(DateTime date) {
   ];
   final months = LanguageService.instance.isEnglish ? monthsEn : monthsId;
   return '${date.day} ${months[date.month - 1]} ${date.year}';
+}
+
+String _dateLabelWithDay(DateTime date) {
+  const daysId = [
+    'Senin',
+    'Selasa',
+    'Rabu',
+    'Kamis',
+    'Jumat',
+    'Sabtu',
+    'Minggu',
+  ];
+  const daysEn = [
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+    'Sunday',
+  ];
+  final days = LanguageService.instance.isEnglish ? daysEn : daysId;
+  return '${days[date.weekday - 1]}, ${_dateLabel(date)}';
 }
 
 String _formatCurrency(int amount) {
