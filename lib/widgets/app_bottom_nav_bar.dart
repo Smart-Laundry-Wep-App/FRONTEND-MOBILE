@@ -17,115 +17,120 @@ class AppBottomNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    final scale = (screenWidth / 375).clamp(1.0, 1.25);
-    final navHeight = (68.0 * scale).clamp(68.0, 78.0);
-    final centerBtnSize = (44.0 * scale).clamp(44.0, 52.0);
-    final showPlus = isBeranda ?? (currentIndex == 2);
+    return ListenableBuilder(
+      listenable: LanguageService.instance,
+      builder: (context, _) {
+        final screenWidth = MediaQuery.sizeOf(context).width;
+        final scale = (screenWidth / 375).clamp(1.0, 1.25);
+        final navHeight = (68.0 * scale).clamp(68.0, 78.0);
+        final centerBtnSize = (44.0 * scale).clamp(44.0, 52.0);
+        final showPlus = isBeranda ?? (currentIndex == 2);
 
-    return Container(
-      height: navHeight,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: const Border(
-          top: BorderSide(
-            color: Color(0xFFF1F3F7),
-            width: 1.2,
-          ),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 8,
-            offset: const Offset(0, -2),
-          ),
-        ],
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          // Nav 0: Riwayat
-          _buildNavItem(
-            index: 0,
-            label: LanguageService.tr('bottom_history'),
-            icon: HistoryPieIcon(
-              size: (20.0 * scale).clamp(20.0, 24.0),
-              color: currentIndex == 0 ? AppColors.primary : AppColors.textDark,
+        return Container(
+          height: navHeight,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            border: const Border(
+              top: BorderSide(
+                color: Color(0xFFF1F3F7),
+                width: 1.2,
+              ),
             ),
-            fontSize: (10.0 * scale).clamp(10.0, 12.0),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.04),
+                blurRadius: 8,
+                offset: const Offset(0, -2),
+              ),
+            ],
           ),
-
-          // Nav 1: Layanan
-          _buildNavItem(
-            index: 1,
-            label: LanguageService.tr('bottom_services'),
-            icon: LayoutGridIcon(
-              size: (20.0 * scale).clamp(20.0, 24.0),
-              color: currentIndex == 1 ? AppColors.primary : AppColors.textDark,
-            ),
-            fontSize: (10.0 * scale).clamp(10.0, 12.0),
-          ),
-
-          // Nav 2: Center Floating Button (Plus on Beranda, Home icon on other pages)
-          GestureDetector(
-            onTap: () => onItemSelected(2),
-            child: Container(
-              width: centerBtnSize,
-              height: centerBtnSize,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: const Color(0xFFE2E8F0),
-                  width: 1.2,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              // Nav 0: Riwayat
+              _buildNavItem(
+                index: 0,
+                label: LanguageService.tr('bottom_history'),
+                icon: HistoryPieIcon(
+                  size: (20.0 * scale).clamp(20.0, 24.0),
+                  color: currentIndex == 0 ? AppColors.primary : AppColors.textDark,
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.06),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
+                fontSize: (10.0 * scale).clamp(10.0, 12.0),
               ),
-              child: Center(
-                child: showPlus
-                    ? Icon(
-                        Icons.add,
-                        size: (26.0 * scale).clamp(26.0, 32.0),
-                        color: AppColors.textDark,
-                      )
-                    : HomeBerandaIcon(
-                        size: (20.0 * scale).clamp(20.0, 25.0),
-                        color: AppColors.textDark,
+
+              // Nav 1: Layanan
+              _buildNavItem(
+                index: 1,
+                label: LanguageService.tr('bottom_services'),
+                icon: LayoutGridIcon(
+                  size: (20.0 * scale).clamp(20.0, 24.0),
+                  color: currentIndex == 1 ? AppColors.primary : AppColors.textDark,
+                ),
+                fontSize: (10.0 * scale).clamp(10.0, 12.0),
+              ),
+
+              // Nav 2: Center Floating Button (Plus on Beranda, Home icon on other pages)
+              GestureDetector(
+                onTap: () => onItemSelected(2),
+                child: Container(
+                  width: centerBtnSize,
+                  height: centerBtnSize,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: const Color(0xFFE2E8F0),
+                      width: 1.2,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.06),
+                        blurRadius: 6,
+                        offset: const Offset(0, 2),
                       ),
+                    ],
+                  ),
+                  child: Center(
+                    child: showPlus
+                        ? Icon(
+                            Icons.add,
+                            size: (26.0 * scale).clamp(26.0, 32.0),
+                            color: AppColors.textDark,
+                          )
+                        : HomeBerandaIcon(
+                            size: (20.0 * scale).clamp(20.0, 25.0),
+                            color: AppColors.textDark,
+                          ),
+                  ),
+                ),
               ),
-            ),
-          ),
 
-          // Nav 3: Jam Kerja
-          _buildNavItem(
-            index: 3,
-            label: LanguageService.tr('bottom_hours'),
-            icon: ClockArrowIcon(
-              size: (20.0 * scale).clamp(20.0, 24.0),
-              color: currentIndex == 3 ? AppColors.primary : AppColors.textDark,
-            ),
-            fontSize: (10.0 * scale).clamp(10.0, 12.0),
-          ),
+              // Nav 3: Jam Kerja
+              _buildNavItem(
+                index: 3,
+                label: LanguageService.tr('bottom_hours'),
+                icon: ClockArrowIcon(
+                  size: (20.0 * scale).clamp(20.0, 24.0),
+                  color: currentIndex == 3 ? AppColors.primary : AppColors.textDark,
+                ),
+                fontSize: (10.0 * scale).clamp(10.0, 12.0),
+              ),
 
-          // Nav 4: Profile
-          _buildNavItem(
-            index: 4,
-            label: LanguageService.tr('bottom_profile'),
-            icon: Icon(
-              Icons.person_rounded,
-              size: (22.0 * scale).clamp(22.0, 26.0),
-              color: currentIndex == 4 ? AppColors.primary : AppColors.textDark,
-            ),
-            fontSize: (10.0 * scale).clamp(10.0, 12.0),
+              // Nav 4: Profile
+              _buildNavItem(
+                index: 4,
+                label: LanguageService.tr('bottom_profile'),
+                icon: Icon(
+                  Icons.person_rounded,
+                  size: (22.0 * scale).clamp(22.0, 26.0),
+                  color: currentIndex == 4 ? AppColors.primary : AppColors.textDark,
+                ),
+                fontSize: (10.0 * scale).clamp(10.0, 12.0),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 

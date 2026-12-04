@@ -1,9 +1,16 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
 import '../constants/colors.dart';
 import '../services/auth_service.dart';
+import '../services/language_service.dart';
 import '../widgets/avatar_helper.dart';
 
 class ProfileFormData {
@@ -62,26 +69,23 @@ class EditProfileScreen extends StatefulWidget {
   State<EditProfileScreen> createState() => _EditProfileScreenState();
 }
 
-class _EditProfileScreenState extends State<EditProfileScreen> {
+class _EditProfileScreenState extends State<EditProfileScreen>
+    with TickerProviderStateMixin {
   static const Map<String, List<String>> _citiesByProvince = {
-    'Jawa Timur': ['Kota Malang', 'Kota Surabaya', 'Kabupaten Malang'],
-    'Jawa Barat': ['Kota Bandung', 'Kabupaten Bandung'],
-    'Jawa Tengah': ['Kota Semarang', 'Kabupaten Semarang'],
-    'DKI Jakarta': ['Jakarta Selatan', 'Jakarta Timur'],
+    'Jawa Timur': ['Kota Malang', 'Kabupaten Malang'],
   };
 
-  // Titik koordinat acuan default (Kota Malang)
+  // Titik koordinat acuan wilayah Malang (Jawa Timur)
   static const Map<String, LatLng> _cityCoordinates = {
     'Kota Malang': LatLng(-7.9826, 112.6308),
-    'Kota Surabaya': LatLng(-7.2575, 112.7521),
     'Kabupaten Malang': LatLng(-8.1633, 112.6074),
-    'Kota Bandung': LatLng(-6.9175, 107.6191),
-    'Kabupaten Bandung': LatLng(-7.0253, 107.5198),
-    'Kota Semarang': LatLng(-6.9667, 110.4167),
-    'Kabupaten Semarang': LatLng(-7.1993, 110.4072),
-    'Jakarta Selatan': LatLng(-6.2615, 106.8106),
-    'Jakarta Timur': LatLng(-6.2250, 106.9004),
   };
+
+  // Batas area peta khusus wilayah Malang Raya (Kota & Kabupaten Malang)
+  static final LatLngBounds _malangBounds = LatLngBounds(
+    const LatLng(-8.45, 112.32),
+    const LatLng(-7.78, 112.95),
+  );
 
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameController;
@@ -96,6 +100,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   // Koordinat pinpoint yang dipilih di peta
   late LatLng _selectedLocation;
   late final MapController _mapController;
+  AnimationController? _mapAnimController;
+  Timer? _geocodeDebounce;
+  bool _isGeocoding = false;
+  bool _isFetchingGps = false;
+  bool _isGeocodeError = false;
+  String? _geocodeNotice;
+  bool _suppressAddressListener = false;
+  int _geocodeRequestToken = 0;
+  int _reverseGeocodeRequestToken = 0;
   String? _avatarUrl;
 
   List<String> get _cities => _citiesByProvince[_province]!;
@@ -110,21 +123,33 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       text: widget.phone.replaceFirst(RegExp(r'^\+62\s*'), ''),
     );
     _addressController = TextEditingController(text: widget.address);
+    _addressController.addListener(_onAddressTextChanged);
     _addressDetailController = TextEditingController(text: widget.addressDetail);
     _province = _citiesByProvince.containsKey(widget.province)
         ? widget.province
         : 'Jawa Timur';
     _city = _cities.contains(widget.city) ? widget.city : _cities.first;
 
-    final initialLat = widget.latitude ?? _cityCoordinates[_city]?.latitude ?? -7.9826;
-    final initialLng = widget.longitude ?? _cityCoordinates[_city]?.longitude ?? 112.6308;
-    _selectedLocation = LatLng(initialLat, initialLng);
+    final defaultLoc = _cityCoordinates[_city] ?? const LatLng(-7.9826, 112.6308);
+    final candidateLoc = LatLng(
+      widget.latitude ?? defaultLoc.latitude,
+      widget.longitude ?? defaultLoc.longitude,
+    );
+    _selectedLocation =
+        _malangBounds.contains(candidateLoc) ? candidateLoc : defaultLoc;
     _mapController = MapController();
     _avatarUrl = AuthService.instance.avatarUrl;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _determinePosition(autoTriggered: true);
+    });
   }
 
   @override
   void dispose() {
+    _geocodeDebounce?.cancel();
+    _mapAnimController?.dispose();
+    _addressController.removeListener(_onAddressTextChanged);
     _nameController.dispose();
     _usernameController.dispose();
     _emailController.dispose();
@@ -134,8 +159,560 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     super.dispose();
   }
 
+  Map<String, String> get _nominatimHeaders {
+    final headers = <String, String>{'Accept': 'application/json'};
+    if (!kIsWeb) {
+      headers['User-Agent'] = 'SCASmartLaundry/1.0 (com.scasmartlaundry.app)';
+    }
+    return headers;
+  }
+
+  void _onAddressTextChanged() {
+    if (_suppressAddressListener) return;
+    _geocodeDebounce?.cancel();
+    final raw = _addressController.text.trim();
+    if (raw.length < 3) return;
+    _geocodeDebounce = Timer(const Duration(milliseconds: 900), () {
+      if (mounted) _forwardGeocodeAddress();
+    });
+  }
+
+  void _animateMapTo(LatLng target, double targetZoom) {
+    final clampedLat = target.latitude.clamp(
+      _malangBounds.south,
+      _malangBounds.north,
+    );
+    final clampedLng = target.longitude.clamp(
+      _malangBounds.west,
+      _malangBounds.east,
+    );
+    final safeTarget = LatLng(clampedLat, clampedLng);
+    final safeZoom = targetZoom.clamp(11.5, 18.0);
+
+    try {
+      final startCenter = _mapController.camera.center;
+      final startZoom = _mapController.camera.zoom;
+
+      _mapAnimController?.stop();
+      _mapAnimController?.dispose();
+      final controller = AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 480),
+      );
+      _mapAnimController = controller;
+
+      final curved = CurvedAnimation(
+        parent: controller,
+        curve: Curves.easeOutCubic,
+      );
+      final latTween = Tween<double>(
+        begin: startCenter.latitude,
+        end: safeTarget.latitude,
+      );
+      final lngTween = Tween<double>(
+        begin: startCenter.longitude,
+        end: safeTarget.longitude,
+      );
+      final zoomTween = Tween<double>(begin: startZoom, end: safeZoom);
+
+      controller.addListener(() {
+        _mapController.move(
+          LatLng(latTween.evaluate(curved), lngTween.evaluate(curved)),
+          zoomTween.evaluate(curved),
+        );
+      });
+      controller.forward();
+    } catch (_) {
+      // Fallback jika MapController belum siap render
+    }
+  }
+
+  Future<LatLng?> _queryNominatim(String query, {bool bounded = true}) async {
+    final params = <String, String>{
+      'q': query,
+      'format': 'jsonv2',
+      'limit': '1',
+      'countrycodes': 'id',
+      if (bounded) 'viewbox': '112.32,-7.78,112.95,-8.45',
+      if (bounded) 'bounded': '1',
+    };
+    final uri = Uri.https('nominatim.openstreetmap.org', '/search', params);
+    final res = await http
+        .get(uri, headers: _nominatimHeaders)
+        .timeout(const Duration(seconds: 6));
+    if (res.statusCode != 200) return null;
+
+    final decoded = jsonDecode(res.body);
+    if (decoded is! List || decoded.isEmpty) return null;
+    final first = decoded.first;
+    if (first is! Map) return null;
+
+    final lat = double.tryParse('${first['lat']}');
+    final lon = double.tryParse('${first['lon']}');
+    if (lat == null || lon == null) return null;
+
+    final point = LatLng(lat, lon);
+    return _malangBounds.contains(point) ? point : null;
+  }
+
+  Future<void> _forwardGeocodeAddress({bool fromDropdown = false}) async {
+    final token = ++_geocodeRequestToken;
+    ++_reverseGeocodeRequestToken; // Batalkan reverse geocode yang masih berjalan
+    final rawAddress = _addressController.text.trim();
+
+    if (mounted) {
+      setState(() {
+        _isGeocoding = true;
+        _isGeocodeError = false;
+        _geocodeNotice = LanguageService.text(
+          'Mencari titik lokasi...',
+          'Finding location pin...',
+        );
+      });
+    }
+
+    try {
+      LatLng? found;
+      var usedCityFallback = false;
+
+      if (rawAddress.isNotEmpty) {
+        found = await _queryNominatim(
+          '$rawAddress, $_city, $_province, Indonesia',
+          bounded: true,
+        );
+        found ??= await _queryNominatim(
+          '$rawAddress, $_city, $_province',
+          bounded: false,
+        );
+        if (found == null) {
+          usedCityFallback = true;
+        }
+      }
+
+      if (found == null) {
+        final cityPoint = await _queryNominatim(
+          '$_city, $_province, Indonesia',
+          bounded: true,
+        );
+        found = cityPoint ??
+            _cityCoordinates[_city] ??
+            const LatLng(-7.9826, 112.6308);
+        if (rawAddress.isNotEmpty) {
+          usedCityFallback = true;
+        }
+      }
+
+      if (!mounted || token != _geocodeRequestToken) return;
+
+      final targetZoom = usedCityFallback || rawAddress.isEmpty ? 14.5 : 16.5;
+      setState(() {
+        _selectedLocation = found!;
+        _isGeocoding = false;
+        if (usedCityFallback) {
+          _isGeocodeError = true;
+          _geocodeNotice = LanguageService.text(
+            'Alamat spesifik tidak ditemukan, diarahkan ke area $_city.',
+            'Specific address not found, centered on $_city.',
+          );
+        } else {
+          _isGeocodeError = false;
+          _geocodeNotice = fromDropdown && rawAddress.isEmpty
+              ? LanguageService.text(
+                  'Peta diarahkan ke $_city, $_province.',
+                  'Map centered on $_city, $_province.',
+                )
+              : LanguageService.text(
+                  'Titik lokasi disesuaikan ke alamat.',
+                  'Pin updated to match address.',
+                );
+        }
+      });
+      _animateMapTo(found, targetZoom);
+    } catch (_) {
+      if (!mounted || token != _geocodeRequestToken) return;
+      final fallback =
+          _cityCoordinates[_city] ?? const LatLng(-7.9826, 112.6308);
+      setState(() {
+        _selectedLocation = fallback;
+        _isGeocoding = false;
+        _isGeocodeError = true;
+        _geocodeNotice = LanguageService.text(
+          'Gagal mencari alamat otomatis, diarahkan ke area $_city.',
+          'Auto-lookup unavailable, centered on $_city.',
+        );
+      });
+      _animateMapTo(fallback, 14.5);
+    }
+  }
+
+  Future<void> _determinePosition({bool autoTriggered = false}) async {
+    if (_isFetchingGps) return;
+    setState(() {
+      _isFetchingGps = true;
+      if (!autoTriggered) {
+        _isGeocodeError = false;
+        _geocodeNotice = LanguageService.text(
+          'Mengambil lokasi GPS perangkat...',
+          'Getting device GPS location...',
+        );
+      }
+    });
+
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!mounted) return;
+      if (!serviceEnabled) {
+        await _showLocationAlert(
+          message: LanguageService.text(
+            'Aktifkan lokasi perangkat Anda agar titik penjemputan dan pengantaran lebih akurat',
+            'Enable your device location so pickup and delivery pins are more accurate',
+          ),
+          actionLabel: LanguageService.text(
+            'Buka Pengaturan Lokasi',
+            'Open Location Settings',
+          ),
+          onAction: () async {
+            try {
+              await Geolocator.openLocationSettings();
+            } catch (_) {}
+          },
+        );
+        if (mounted) {
+          setState(() {
+            _isGeocodeError = true;
+            _geocodeNotice = LanguageService.text(
+              'Aktifkan lokasi perangkat Anda agar titik penjemputan dan pengantaran lebih akurat',
+              'Enable your device location so pickup and delivery pins are more accurate',
+            );
+          });
+        }
+        return;
+      }
+
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+        if (!mounted) return;
+        if (permission == LocationPermission.denied) {
+          setState(() {
+            _isGeocodeError = true;
+            _geocodeNotice = LanguageService.text(
+              'Izin lokasi ditolak. Pilih titik di peta secara manual.',
+              'Location permission denied. Pick a pin on the map manually.',
+            );
+          });
+          return;
+        }
+      }
+
+      if (permission == LocationPermission.deniedForever) {
+        if (!mounted) return;
+        await _showLocationAlert(
+          message: LanguageService.text(
+            'Izin lokasi diblokir permanen. Buka pengaturan aplikasi untuk mengaktifkan akses lokasi.',
+            'Location permission is permanently denied. Open app settings to enable location access.',
+          ),
+          actionLabel: LanguageService.text(
+            'Buka Pengaturan Aplikasi',
+            'Open App Settings',
+          ),
+          onAction: () async {
+            try {
+              await Geolocator.openAppSettings();
+            } catch (_) {}
+          },
+        );
+        if (mounted) {
+          setState(() {
+            _isGeocodeError = true;
+            _geocodeNotice = LanguageService.text(
+              'Izin lokasi diblokir permanen.',
+              'Location permission is permanently denied.',
+            );
+          });
+        }
+        return;
+      }
+
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 12),
+        ),
+      );
+      if (!mounted) return;
+
+      final newLatLng = LatLng(position.latitude, position.longitude);
+      if (!_malangBounds.contains(newLatLng)) {
+        setState(() {
+          _isGeocodeError = true;
+          _geocodeNotice = LanguageService.text(
+            'Lokasi GPS di luar area layanan Malang Raya. Pilih titik di peta Malang.',
+            'GPS location is outside the Malang service area. Pick a pin on the Malang map.',
+          );
+        });
+        return;
+      }
+
+      await _applyPointAndReverseGeocode(
+        newLatLng,
+        targetZoom: 17.5,
+        useDirectMove: true,
+        successNotice: LanguageService.text(
+          'Lokasi GPS akurat diterapkan.',
+          'Accurate GPS location applied.',
+        ),
+        fallbackNotice: LanguageService.text(
+          'Titik GPS diterapkan pada peta.',
+          'GPS coordinates applied to map.',
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isGeocodeError = true;
+        _geocodeNotice = LanguageService.text(
+          'Gagal mengambil lokasi GPS. Pilih titik secara manual di peta.',
+          'Unable to get GPS location. Pick a pin manually on the map.',
+        );
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _isFetchingGps = false);
+      }
+    }
+  }
+
+  Future<void> _showLocationAlert({
+    required String message,
+    required String actionLabel,
+    required Future<void> Function() onAction,
+  }) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Row(
+          children: [
+            const Icon(Icons.location_off_rounded, color: AppColors.primary),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                LanguageService.text('Izin Lokasi', 'Location Access'),
+                style: const TextStyle(
+                  fontFamily: 'Poppins',
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textDark,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          message,
+          style: const TextStyle(
+            fontFamily: 'Poppins',
+            fontSize: 12.5,
+            color: AppColors.textDark,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(LanguageService.tr('common_close')),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
+            onPressed: () async {
+              Navigator.pop(dialogContext);
+              await onAction();
+            },
+            child: Text(actionLabel),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _onManualPinSelected(LatLng point) async {
+    double currentZoom = 16.0;
+    try {
+      currentZoom = _mapController.camera.zoom;
+    } catch (_) {}
+    final targetZoom = currentZoom < 16.0 ? 16.0 : currentZoom;
+
+    await _applyPointAndReverseGeocode(
+      point,
+      targetZoom: targetZoom,
+      useDirectMove: false,
+      successNotice: LanguageService.text(
+        'Pinpoint & alamat diperbarui dari peta.',
+        'Pinpoint & address updated from map.',
+      ),
+      fallbackNotice: LanguageService.text(
+        'Koordinat manual diperbarui.',
+        'Manual coordinates updated.',
+      ),
+    );
+  }
+
+  Future<void> _applyPointAndReverseGeocode(
+    LatLng point, {
+    required double targetZoom,
+    bool useDirectMove = false,
+    required String successNotice,
+    required String fallbackNotice,
+  }) async {
+    if (!_malangBounds.contains(point)) return;
+
+    _geocodeDebounce?.cancel();
+    ++_geocodeRequestToken; // Batalkan forward geocode agar pilihan manual/GPS tidak tertimpa
+    final revToken = ++_reverseGeocodeRequestToken;
+
+    setState(() {
+      _selectedLocation = point;
+      _isGeocoding = true;
+      _isGeocodeError = false;
+      _geocodeNotice = LanguageService.text(
+        'Memperbarui alamat dari titik peta...',
+        'Updating address from map pin...',
+      );
+    });
+
+    if (useDirectMove) {
+      try {
+        _mapController.move(point, targetZoom);
+      } catch (_) {}
+    } else {
+      _animateMapTo(point, targetZoom);
+    }
+
+    try {
+      final uri = Uri.https('nominatim.openstreetmap.org', '/reverse', {
+        'lat': point.latitude.toString(),
+        'lon': point.longitude.toString(),
+        'format': 'jsonv2',
+        'addressdetails': '1',
+        'accept-language': LanguageService.instance.isEnglish ? 'en' : 'id',
+      });
+      final res = await http
+          .get(uri, headers: _nominatimHeaders)
+          .timeout(const Duration(seconds: 6));
+
+      if (!mounted || revToken != _reverseGeocodeRequestToken) return;
+
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        if (data is Map) {
+          final formatted = _extractShortAddress(data);
+          final addrMap = data['address'];
+          String? matchedCity;
+          String? matchedProvince;
+          if (addrMap is Map) {
+            final stateStr = '${addrMap['state'] ?? ''}'.toLowerCase();
+            if (stateStr.contains('jawa timur') ||
+                stateStr.contains('east java')) {
+              matchedProvince = 'Jawa Timur';
+            }
+            final cityStr =
+                '${addrMap['city'] ?? addrMap['county'] ?? addrMap['town'] ?? ''}'
+                    .toLowerCase();
+            if (cityStr.contains('kabupaten malang') ||
+                (cityStr.contains('malang') && !cityStr.contains('kota'))) {
+              matchedCity = 'Kabupaten Malang';
+            } else if (cityStr.contains('malang')) {
+              matchedCity = 'Kota Malang';
+            }
+          }
+
+          if (formatted != null && formatted.isNotEmpty) {
+            _suppressAddressListener = true;
+            try {
+              _addressController.text = formatted;
+              _addressController.selection = TextSelection.collapsed(
+                offset: formatted.length,
+              );
+            } finally {
+              _suppressAddressListener = false;
+            }
+          }
+
+          setState(() {
+            if (matchedProvince != null &&
+                _citiesByProvince.containsKey(matchedProvince)) {
+              _province = matchedProvince;
+            }
+            if (matchedCity != null && _cities.contains(matchedCity)) {
+              _city = matchedCity;
+            }
+            _isGeocoding = false;
+            _isGeocodeError = false;
+            _geocodeNotice = successNotice;
+          });
+          return;
+        }
+      }
+
+      setState(() {
+        _isGeocoding = false;
+        _isGeocodeError = false;
+        _geocodeNotice = fallbackNotice;
+      });
+    } catch (_) {
+      if (!mounted || revToken != _reverseGeocodeRequestToken) return;
+      setState(() {
+        _isGeocoding = false;
+        _isGeocodeError = false;
+        _geocodeNotice = fallbackNotice;
+      });
+    }
+  }
+
+  String? _extractShortAddress(Map data) {
+    final addr = data['address'];
+    if (addr is Map) {
+      final road = addr['road'] ?? addr['pedestrian'] ?? addr['residential'];
+      final houseNumber = addr['house_number'];
+      final neighbourhood =
+          addr['neighbourhood'] ?? addr['suburb'] ?? addr['village'];
+      final district = addr['city_district'] ?? addr['district'];
+
+      final parts = <String>[];
+      if (road != null && '$road'.trim().isNotEmpty) {
+        parts.add(
+          houseNumber != null && '$houseNumber'.trim().isNotEmpty
+              ? '$road No. $houseNumber'
+              : '$road',
+        );
+      }
+      if (neighbourhood != null && '$neighbourhood'.trim().isNotEmpty) {
+        parts.add('$neighbourhood');
+      }
+      if (district != null && '$district'.trim().isNotEmpty) {
+        parts.add('$district');
+      }
+      if (parts.isNotEmpty) {
+        return parts.join(', ');
+      }
+    }
+
+    final displayName = data['display_name']?.toString().trim();
+    if (displayName == null || displayName.isEmpty) return null;
+    final segments = displayName
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .take(3)
+        .toList();
+    return segments.isEmpty ? null : segments.join(', ');
+  }
+
   String? _requiredValue(String? value) {
-    if (value == null || value.trim().isEmpty) return 'Wajib diisi';
+    if (value == null || value.trim().isEmpty) {
+      return LanguageService.text('Wajib diisi', 'Required');
+    }
     return null;
   }
 
@@ -165,10 +742,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         _avatarUrl = newAvatar;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Foto profil berhasil diubah!'),
+        SnackBar(
+          content: Text(
+            LanguageService.text(
+              'Foto profil berhasil diubah!',
+              'Profile photo updated!',
+            ),
+          ),
           backgroundColor: AppColors.primary,
-          duration: Duration(seconds: 2),
+          duration: const Duration(seconds: 2),
         ),
       );
     }
@@ -180,208 +762,245 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       builder: (ctx) => _FullScreenMapPickerDialog(
         initialLocation: _selectedLocation,
         currentAddress: _addressController.text.trim(),
+        bounds: _malangBounds,
       ),
     );
 
     if (result != null && mounted) {
-      setState(() {
-        _selectedLocation = result;
-      });
-      _mapController.move(_selectedLocation, 15.5);
+      await _onManualPinSelected(result);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
-              child: Row(
-                children: [
-                  Material(
-                    color: AppColors.primary,
-                    shape: const CircleBorder(),
-                    child: InkWell(
-                      onTap: () => Navigator.pop(context),
-                      customBorder: const CircleBorder(),
-                      child: const SizedBox(
-                        width: 38,
-                        height: 38,
-                        child: Icon(
-                          Icons.arrow_back_rounded,
-                          color: Colors.white,
-                          size: 22,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const Expanded(
-                    child: Text(
-                      'Edit Profil',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: 'Poppins',
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primary,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 38),
-                ],
-              ),
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(24, 24, 24, 28),
-                child: Form(
-                  key: _formKey,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+    return ListenableBuilder(
+      listenable: LanguageService.instance,
+      builder: (context, _) {
+        return Scaffold(
+          backgroundColor: Colors.white,
+          body: SafeArea(
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
+                  child: Row(
                     children: [
-                      // Avatar Photo with Pencil Button
-                      Center(
-                        child: Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            GestureDetector(
-                              onTap: _changeAvatar,
-                              child: Container(
-                                width: 84,
-                                height: 84,
-                                padding: const EdgeInsets.all(3),
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: const Color(0xFFE9EAF8),
-                                  border: Border.all(color: AppColors.primary, width: 2),
-                                ),
-                                child: ClipOval(
-                                  child: AvatarHelper.buildAvatarWidget(
-                                    avatarSource: _avatarUrl,
-                                    size: 78,
-                                  ),
-                                ),
-                              ),
+                      Material(
+                        color: AppColors.primary,
+                        shape: const CircleBorder(),
+                        child: InkWell(
+                          onTap: () => Navigator.pop(context),
+                          customBorder: const CircleBorder(),
+                          child: const SizedBox(
+                            width: 38,
+                            height: 38,
+                            child: Icon(
+                              Icons.arrow_back_rounded,
+                              color: Colors.white,
+                              size: 22,
                             ),
-                            Positioned(
-                              right: -2,
-                              bottom: 0,
-                              child: Material(
-                                color: AppColors.primary,
-                                shape: const CircleBorder(),
-                                elevation: 2,
-                                child: InkWell(
-                                  onTap: _changeAvatar,
-                                  customBorder: const CircleBorder(),
-                                  child: const Padding(
-                                    padding: EdgeInsets.all(6),
-                                    child: Icon(
-                                      Icons.edit_rounded,
-                                      size: 15,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 18),
-                      _buildTextField(
-                        key: const Key('profile-name'),
-                        label: 'Nama Lengkap',
-                        controller: _nameController,
-                      ),
-                      const SizedBox(height: 12),
-                      _buildTextField(
-                        label: 'Username',
-                        controller: _usernameController,
-                      ),
-                      const SizedBox(height: 12),
-                      _buildTextField(
-                        label: 'Email',
-                        controller: _emailController,
-                        keyboardType: TextInputType.emailAddress,
-                      ),
-                      const SizedBox(height: 12),
-                      _buildTextField(
-                        label: 'Nomor Telepon',
-                        controller: _phoneController,
-                        keyboardType: TextInputType.phone,
-                        prefix: _buildPhonePrefix(),
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(flex: 5, child: _buildProvinceField()),
-                          const SizedBox(width: 10),
-                          Expanded(flex: 4, child: _buildCityField()),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      _buildTextField(
-                        label: 'Alamat Lengkap',
-                        controller: _addressController,
-                      ),
-                      const SizedBox(height: 12),
-
-                      // ==========================================
-                      // LAYOUT PINPOINT ALAMAT AKURAT (MAP ASLI)
-                      // ==========================================
-                      _buildPinpointMapCard(),
-
-                      const SizedBox(height: 12),
-                      _buildTextField(
-                        label: 'Detail Patokan / Catatan Kurir (Opsional)',
-                        controller: _addressDetailController,
-                        prefix: const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 10),
-                          child: Icon(
-                            Icons.info_outline_rounded,
-                            size: 18,
+                      Expanded(
+                        child: Text(
+                          LanguageService.tr('edit_prof_title'),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontFamily: 'Poppins',
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
                             color: AppColors.primary,
                           ),
                         ),
                       ),
-
-                      const SizedBox(height: 28),
-                      SizedBox(
-                        height: 52,
-                        child: FilledButton(
-                          onPressed: _saveProfile,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.primary,
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                          child: const Text(
-                            'Simpan',
-                            style: TextStyle(
-                              fontFamily: 'Poppins',
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: 0.6,
-                            ),
-                          ),
-                        ),
-                      ),
+                      const SizedBox(width: 38),
                     ],
                   ),
                 ),
-              ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    physics: const BouncingScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(24, 24, 24, 28),
+                    child: Form(
+                      key: _formKey,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // Avatar Photo with Pencil Button
+                          Center(
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                GestureDetector(
+                                  onTap: _changeAvatar,
+                                  child: Container(
+                                    width: 84,
+                                    height: 84,
+                                    padding: const EdgeInsets.all(3),
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: const Color(0xFFE9EAF8),
+                                      border: Border.all(color: AppColors.primary, width: 2),
+                                    ),
+                                    child: ClipOval(
+                                      child: AvatarHelper.buildAvatarWidget(
+                                        avatarSource: _avatarUrl,
+                                        size: 78,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                Positioned(
+                                  right: -2,
+                                  bottom: 0,
+                                  child: Material(
+                                    color: AppColors.primary,
+                                    shape: const CircleBorder(),
+                                    elevation: 2,
+                                    child: InkWell(
+                                      onTap: _changeAvatar,
+                                      customBorder: const CircleBorder(),
+                                      child: const Padding(
+                                        padding: EdgeInsets.all(6),
+                                        child: Icon(
+                                          Icons.edit_rounded,
+                                          size: 15,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          _buildTextField(
+                            key: const Key('profile-name'),
+                            label: LanguageService.text('Nama Lengkap', 'Full Name'),
+                            controller: _nameController,
+                          ),
+                          const SizedBox(height: 12),
+                          _buildTextField(
+                            label: LanguageService.tr('edit_prof_username'),
+                            controller: _usernameController,
+                          ),
+                          const SizedBox(height: 12),
+                          _buildTextField(
+                            label: LanguageService.tr('edit_prof_email'),
+                            controller: _emailController,
+                            keyboardType: TextInputType.emailAddress,
+                          ),
+                          const SizedBox(height: 12),
+                          _buildTextField(
+                            label: LanguageService.tr('edit_prof_phone'),
+                            controller: _phoneController,
+                            keyboardType: TextInputType.phone,
+                            prefix: _buildPhonePrefix(),
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(flex: 5, child: _buildProvinceField()),
+                              const SizedBox(width: 10),
+                              Expanded(flex: 4, child: _buildCityField()),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          _buildTextField(
+                            label: LanguageService.tr('edit_prof_address'),
+                            controller: _addressController,
+                            textInputAction: TextInputAction.search,
+                            onFieldSubmitted: (_) {
+                              _geocodeDebounce?.cancel();
+                              _forwardGeocodeAddress();
+                            },
+                            suffix: IconButton(
+                              tooltip: LanguageService.text(
+                                'Cari titik di peta',
+                                'Find pin on map',
+                              ),
+                              onPressed: _isGeocoding
+                                  ? null
+                                  : () {
+                                      _geocodeDebounce?.cancel();
+                                      _forwardGeocodeAddress();
+                                    },
+                              icon: _isGeocoding
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: AppColors.primary,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.travel_explore_rounded,
+                                      size: 18,
+                                      color: AppColors.primary,
+                                    ),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+
+                          // ==========================================
+                          // LAYOUT PINPOINT ALAMAT AKURAT (MAP ASLI)
+                          // ==========================================
+                          _buildPinpointMapCard(),
+
+                          const SizedBox(height: 12),
+                          _buildTextField(
+                            label: LanguageService.text(
+                              'Detail Patokan / Catatan Kurir (Opsional)',
+                              'Landmark / Courier Notes (Optional)',
+                            ),
+                            controller: _addressDetailController,
+                            prefix: const Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 10),
+                              child: Icon(
+                                Icons.info_outline_rounded,
+                                size: 18,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ),
+
+                          const SizedBox(height: 28),
+                          SizedBox(
+                            height: 52,
+                            child: FilledButton(
+                              onPressed: _saveProfile,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppColors.primary,
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                              ),
+                              child: Text(
+                                LanguageService.tr('common_save'),
+                                style: const TextStyle(
+                                  fontFamily: 'Poppins',
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 0.6,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
@@ -405,10 +1024,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 size: 20,
               ),
               const SizedBox(width: 6),
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Tandai Titik Lokasi Akurat (Pinpoint)',
-                  style: TextStyle(
+                  LanguageService.text(
+                    'Tandai Titik Lokasi Akurat (Pinpoint)',
+                    'Pin Accurate Location',
+                  ),
+                  style: const TextStyle(
                     fontFamily: 'Poppins',
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
@@ -419,16 +1041,16 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               InkWell(
                 onTap: _openFullMapPicker,
                 borderRadius: BorderRadius.circular(6),
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.fullscreen_rounded, size: 16, color: AppColors.primary),
-                      SizedBox(width: 2),
+                      const Icon(Icons.fullscreen_rounded, size: 16, color: AppColors.primary),
+                      const SizedBox(width: 2),
                       Text(
-                        'Perbesar',
-                        style: TextStyle(
+                        LanguageService.text('Perbesar', 'Expand'),
+                        style: const TextStyle(
                           fontFamily: 'Poppins',
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
@@ -442,12 +1064,65 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             ],
           ),
           const SizedBox(height: 4),
-          const Text(
-            'Geser peta atau klik untuk menentukan titik penjemputan dan pengantaran laundry Anda.',
-            style: TextStyle(
+          Text(
+            LanguageService.text(
+              'Geser peta atau klik untuk menentukan titik penjemputan dan pengantaran laundry Anda.',
+              'Pan or tap the map to set your laundry pickup and delivery pin.',
+            ),
+            style: const TextStyle(
               fontFamily: 'Poppins',
               fontSize: 10,
               color: AppColors.textMuted,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              onPressed: _isFetchingGps ? null : () => _determinePosition(),
+              icon: _isFetchingGps
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppColors.primary,
+                      ),
+                    )
+                  : const Icon(
+                      Icons.my_location_rounded,
+                      size: 16,
+                      color: AppColors.primary,
+                    ),
+              label: Text(
+                _isFetchingGps
+                    ? LanguageService.text(
+                        'Mencari Lokasi GPS...',
+                        'Finding GPS Location...',
+                      )
+                    : LanguageService.text(
+                        'Gunakan Lokasi Saya',
+                        'Use My Location',
+                      ),
+                style: const TextStyle(
+                  fontFamily: 'Poppins',
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.primary,
+                ),
+              ),
+              style: OutlinedButton.styleFrom(
+                backgroundColor: Colors.white,
+                side: const BorderSide(color: AppColors.primary, width: 1),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                minimumSize: const Size(0, 32),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
             ),
           ),
           const SizedBox(height: 8),
@@ -465,10 +1140,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     options: MapOptions(
                       initialCenter: _selectedLocation,
                       initialZoom: 15.0,
+                      minZoom: 11.5,
+                      maxZoom: 18.0,
+                      cameraConstraint: CameraConstraint.contain(
+                        bounds: _malangBounds,
+                      ),
                       onTap: (tapPosition, point) {
-                        setState(() {
-                          _selectedLocation = point;
-                        });
+                        _onManualPinSelected(point);
                       },
                     ),
                     children: [
@@ -518,10 +1196,78 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       ),
                     ),
                   ),
+                  if (_isGeocoding)
+                    Positioned(
+                      left: 6,
+                      top: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.92),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const SizedBox(
+                              width: 11,
+                              height: 11,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 1.8,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              LanguageService.text('Menyelaraskan...', 'Syncing...'),
+                              style: const TextStyle(
+                                fontFamily: 'Poppins',
+                                fontSize: 9,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
           ),
+          if (_geocodeNotice != null) ...[
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Icon(
+                  _isGeocodeError
+                      ? Icons.info_outline_rounded
+                      : Icons.check_circle_outline_rounded,
+                  size: 13,
+                  color: _isGeocodeError
+                      ? const Color(0xFFD97706)
+                      : const Color(0xFF16A34A),
+                ),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    _geocodeNotice!,
+                    style: TextStyle(
+                      fontFamily: 'Poppins',
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w500,
+                      color: _isGeocodeError
+                          ? const Color(0xFFB45309)
+                          : AppColors.textMuted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -533,11 +1279,16 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     required TextEditingController controller,
     TextInputType? keyboardType,
     Widget? prefix,
+    Widget? suffix,
+    TextInputAction? textInputAction,
+    ValueChanged<String>? onFieldSubmitted,
   }) {
     return TextFormField(
       key: key,
       controller: controller,
       keyboardType: keyboardType,
+      textInputAction: textInputAction,
+      onFieldSubmitted: onFieldSubmitted,
       validator: _requiredValue,
       style: const TextStyle(
         fontFamily: 'Poppins',
@@ -549,6 +1300,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         prefixIconConstraints: prefix == null
             ? null
             : const BoxConstraints(minWidth: 0, minHeight: 0),
+        suffixIcon: suffix,
       ),
     );
   }
@@ -563,7 +1315,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         fontSize: 11,
         color: AppColors.textDark,
       ),
-      decoration: _inputDecoration('Provinsi'),
+      decoration: _inputDecoration(LanguageService.tr('edit_prof_province')),
       items: _citiesByProvince.keys
           .map(
             (province) => DropdownMenuItem(
@@ -574,15 +1326,16 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           .toList(),
       onChanged: (province) {
         if (province == null) return;
+        _geocodeDebounce?.cancel();
         setState(() {
           _province = province;
           _city = _citiesByProvince[province]!.first;
           final newLoc = _cityCoordinates[_city];
           if (newLoc != null) {
             _selectedLocation = newLoc;
-            _mapController.move(_selectedLocation, 15.0);
           }
         });
+        _forwardGeocodeAddress(fromDropdown: true);
       },
     );
   }
@@ -597,7 +1350,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         fontSize: 11,
         color: AppColors.textDark,
       ),
-      decoration: _inputDecoration('Kota atau Kabupaten'),
+      decoration: _inputDecoration(LanguageService.tr('edit_prof_city')),
       items: _cities
           .map(
             (city) => DropdownMenuItem(
@@ -608,14 +1361,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           .toList(),
       onChanged: (city) {
         if (city != null) {
+          _geocodeDebounce?.cancel();
           setState(() {
             _city = city;
             final newLoc = _cityCoordinates[_city];
             if (newLoc != null) {
               _selectedLocation = newLoc;
-              _mapController.move(_selectedLocation, 15.0);
             }
           });
+          _forwardGeocodeAddress(fromDropdown: true);
         }
       },
     );
@@ -694,10 +1448,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 class _FullScreenMapPickerDialog extends StatefulWidget {
   final LatLng initialLocation;
   final String currentAddress;
+  final LatLngBounds bounds;
 
   const _FullScreenMapPickerDialog({
     required this.initialLocation,
     required this.currentAddress,
+    required this.bounds,
   });
 
   @override
@@ -733,7 +1489,13 @@ class _FullScreenMapPickerDialogState extends State<_FullScreenMapPickerDialog> 
                 options: MapOptions(
                   initialCenter: _currentLocation,
                   initialZoom: 16.0,
+                  minZoom: 11.5,
+                  maxZoom: 18.0,
+                  cameraConstraint: CameraConstraint.contain(
+                    bounds: widget.bounds,
+                  ),
                   onTap: (tapPosition, point) {
+                    if (!widget.bounds.contains(point)) return;
                     setState(() {
                       _currentLocation = point;
                     });
@@ -782,10 +1544,13 @@ class _FullScreenMapPickerDialogState extends State<_FullScreenMapPickerDialog> 
                     children: [
                       const Icon(Icons.touch_app_rounded, color: AppColors.primary, size: 20),
                       const SizedBox(width: 8),
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          'Ketuk peta di titik alamat rumah Anda',
-                          style: TextStyle(
+                          LanguageService.text(
+                            'Ketuk peta di titik alamat rumah Anda',
+                            'Tap the map on your home location',
+                          ),
+                          style: const TextStyle(
                             fontFamily: 'Poppins',
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
@@ -828,7 +1593,7 @@ class _FullScreenMapPickerDialogState extends State<_FullScreenMapPickerDialog> 
                           const Icon(Icons.gps_fixed_rounded, size: 14, color: AppColors.primary),
                           const SizedBox(width: 6),
                           Text(
-                            'Koordinat: ${_currentLocation.latitude.toStringAsFixed(6)}, ${_currentLocation.longitude.toStringAsFixed(6)}',
+                            '${LanguageService.text('Koordinat', 'Coordinates')}: ${_currentLocation.latitude.toStringAsFixed(6)}, ${_currentLocation.longitude.toStringAsFixed(6)}',
                             style: const TextStyle(
                               fontFamily: 'Poppins',
                               fontSize: 11,
@@ -852,9 +1617,12 @@ class _FullScreenMapPickerDialogState extends State<_FullScreenMapPickerDialog> 
                           ),
                         ),
                         icon: const Icon(Icons.check_circle_rounded, size: 18),
-                        label: const Text(
-                          'Gunakan Titik Lokasi Ini',
-                          style: TextStyle(
+                        label: Text(
+                          LanguageService.text(
+                            'Gunakan Titik Lokasi Ini',
+                            'Use This Location',
+                          ),
+                          style: const TextStyle(
                             fontFamily: 'Poppins',
                             fontSize: 13,
                             fontWeight: FontWeight.w600,

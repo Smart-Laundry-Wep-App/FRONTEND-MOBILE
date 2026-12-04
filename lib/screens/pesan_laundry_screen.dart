@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../constants/colors.dart';
+import '../services/language_service.dart';
 import 'order_flow_screens.dart';
 
 class PesanLaundryScreen extends StatefulWidget {
@@ -11,117 +12,144 @@ class PesanLaundryScreen extends StatefulWidget {
 }
 
 class _PesanLaundryScreenState extends State<PesanLaundryScreen> {
-  static const _steps = [
+  List<({String title, String description})> get _steps => [
     (
-      title: 'Pilih Layanan',
-      description: 'Pilih layanan laundry sebelum menentukan kategori',
+      title: LanguageService.text('Pilih Layanan', 'Select Service'),
+      description: LanguageService.text(
+        'Pilih layanan laundry sebelum menentukan kategori',
+        'Choose a laundry service before picking a category',
+      ),
     ),
     (
-      title: 'Detail & Jadwal Pesanan',
-      description: 'Atur jam pickup atau delivery',
+      title: LanguageService.text(
+        'Detail & Jadwal Pesanan',
+        'Order Details & Schedule',
+      ),
+      description: LanguageService.text(
+        'Atur jam pickup atau delivery',
+        'Set your pickup or delivery time',
+      ),
     ),
-    (title: 'Konfirmasi Pesanan', description: 'Review rincian item laundry'),
-    (title: 'Pembayaran', description: 'QRIS, E-Wallet atau Tunai'),
+    (
+      title: LanguageService.text('Konfirmasi Pesanan', 'Order Confirmation'),
+      description: LanguageService.text(
+        'Review rincian item laundry',
+        'Review your laundry item details',
+      ),
+    ),
+    (
+      title: LanguageService.text('Pembayaran', 'Payment'),
+      description: LanguageService.text(
+        'QRIS, E-Wallet atau Tunai',
+        'QRIS, E-Wallet, or Cash',
+      ),
+    ),
   ];
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 22),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: 34),
-              Row(
+    return ListenableBuilder(
+      listenable: LanguageService.instance,
+      builder: (context, _) {
+        final steps = _steps;
+        return Scaffold(
+          backgroundColor: AppColors.background,
+          body: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 22),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  InkWell(
-                    onTap: () => Navigator.of(context).pop(),
-                    customBorder: const CircleBorder(),
-                    child: const CircleAvatar(
-                      radius: 12,
-                      backgroundColor: AppColors.primary,
-                      child: Icon(
-                        Icons.arrow_back_rounded,
-                        color: Colors.white,
-                        size: 17,
+                  const SizedBox(height: 34),
+                  Row(
+                    children: [
+                      InkWell(
+                        onTap: () => Navigator.of(context).pop(),
+                        customBorder: const CircleBorder(),
+                        child: const CircleAvatar(
+                          radius: 12,
+                          backgroundColor: AppColors.primary,
+                          child: Icon(
+                            Icons.arrow_back_rounded,
+                            color: Colors.white,
+                            size: 17,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 24),
+                      Text(
+                        LanguageService.text('Pesan Laundry', 'Order Laundry'),
+                        style: const TextStyle(
+                          fontFamily: 'Poppins',
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primary,
+                          letterSpacing: 1,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 24),
+                  Text(
+                    LanguageService.text('Alur Pemesanan', 'Order Flow'),
+                    style: const TextStyle(
+                      fontFamily: 'Poppins',
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textDark,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  ...List.generate(steps.length, (index) {
+                    final step = steps[index];
+                    return Padding(
+                      padding: EdgeInsets.only(
+                        bottom: index == steps.length - 1 ? 0 : 9,
+                      ),
+                      child: InkWell(
+                        onTap: () => _openOrderStep(index),
+                        borderRadius: BorderRadius.circular(14),
+                        child: _OrderStepCard(
+                          number: index + 1,
+                          title: step.title,
+                          description: step.description,
+                        ),
+                      ),
+                    );
+                  }),
+                  const SizedBox(height: 46),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 42,
+                    child: ElevatedButton(
+                      onPressed: () => _openOrderStep(0),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(15),
+                        ),
+                      ),
+                      child: Text(
+                        LanguageService.text('Mulai Pesan', 'Start Order'),
+                        style: const TextStyle(
+                          fontFamily: 'Poppins',
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1,
+                        ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 24),
-                  const Text(
-                    'Pesan Laundry',
-                    style: TextStyle(
-                      fontFamily: 'Poppins',
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primary,
-                      letterSpacing: 1,
-                    ),
-                  ),
+                  const Expanded(child: SizedBox()),
                 ],
               ),
-              const SizedBox(height: 24),
-              const Text(
-                'Alur Pemesanan',
-                style: TextStyle(
-                  fontFamily: 'Poppins',
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textDark,
-                  letterSpacing: 0.5,
-                ),
-              ),
-              const SizedBox(height: 6),
-              ...List.generate(_steps.length, (index) {
-                final step = _steps[index];
-                return Padding(
-                  padding: EdgeInsets.only(
-                    bottom: index == _steps.length - 1 ? 0 : 9,
-                  ),
-                  child: InkWell(
-                    onTap: () => _openOrderStep(index),
-                    borderRadius: BorderRadius.circular(14),
-                    child: _OrderStepCard(
-                      number: index + 1,
-                      title: step.title,
-                      description: step.description,
-                    ),
-                  ),
-                );
-              }),
-              const SizedBox(height: 46),
-              SizedBox(
-                width: double.infinity,
-                height: 42,
-                child: ElevatedButton(
-                  onPressed: () => _openOrderStep(0),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(15),
-                    ),
-                  ),
-                  child: const Text(
-                    'Mulai Pesan',
-                    style: TextStyle(
-                      fontFamily: 'Poppins',
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1,
-                    ),
-                  ),
-                ),
-              ),
-              const Expanded(child: SizedBox()),
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 

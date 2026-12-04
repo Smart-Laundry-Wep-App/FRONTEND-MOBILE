@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../constants/colors.dart';
 import '../services/api_service.dart';
+import '../services/language_service.dart';
 import 'gps_tracking_screen.dart';
 
 class ChatBotScreen extends StatefulWidget {
@@ -20,12 +21,12 @@ class _ChatBotScreenState extends State<ChatBotScreen> {
   bool _isSending = false;
   bool _isLoadingHistory = true;
 
-  final List<String> _quickReplies = [
-    'Cek Status Pesanan',
-    'Informasi Layanan',
-    'Informasi Harga',
-    'Promo Terbaru',
-    'Hubungi Admin',
+  List<String> get _quickReplies => [
+    LanguageService.text('Cek Status Pesanan', 'Check Order Status'),
+    LanguageService.text('Informasi Layanan', 'Service Information'),
+    LanguageService.text('Informasi Harga', 'Pricing Information'),
+    LanguageService.text('Promo Terbaru', 'Latest Promos'),
+    LanguageService.text('Hubungi Admin', 'Contact Admin'),
   ];
 
   @override
@@ -94,8 +95,11 @@ class _ChatBotScreenState extends State<ChatBotScreen> {
   void _loadDefaultMessages() {
     _messages.clear();
     _messages.addAll([
-      const _ChatMessage(
-        text: 'Halo! 👋 Selamat datang di SCA Smart Laundry. Ada yang bisa CleanBOT bantu terkait cucian, status pesanan, atau promo spesial hari ini?',
+      _ChatMessage(
+        text: LanguageService.text(
+          'Halo! 👋 Selamat datang di SCA Smart Laundry. Ada yang bisa CleanBOT bantu terkait cucian, status pesanan, atau promo spesial hari ini?',
+          'Hello! 👋 Welcome to SCA Smart Laundry. How can CleanBOT help you with your laundry, order status, or today\'s special promos?',
+        ),
         fromBot: true,
       ),
     ]);
@@ -146,8 +150,13 @@ class _ChatBotScreenState extends State<ChatBotScreen> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Gagal mengirim pesan. Silakan coba lagi.'),
+          SnackBar(
+            content: Text(
+              LanguageService.text(
+                'Gagal mengirim pesan. Silakan coba lagi.',
+                'Failed to send message. Please try again.',
+              ),
+            ),
             backgroundColor: Colors.redAccent,
           ),
         );
@@ -167,7 +176,14 @@ class _ChatBotScreenState extends State<ChatBotScreen> {
     } else {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Tidak dapat membuka WhatsApp')),
+          SnackBar(
+            content: Text(
+              LanguageService.text(
+                'Tidak dapat membuka WhatsApp',
+                'Unable to open WhatsApp',
+              ),
+            ),
+          ),
         );
       }
     }
@@ -175,7 +191,10 @@ class _ChatBotScreenState extends State<ChatBotScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return ListenableBuilder(
+      listenable: LanguageService.instance,
+      builder: (context, _) {
+        return Scaffold(
       backgroundColor: Colors.white,
       resizeToAvoidBottomInset: true,
       appBar: PreferredSize(
@@ -216,12 +235,12 @@ class _ChatBotScreenState extends State<ChatBotScreen> {
                   fit: BoxFit.contain,
                 ),
                 const SizedBox(width: 10),
-                const Expanded(
+                Expanded(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
+                      const Text(
                         'CleanBOT',
                         style: TextStyle(
                           fontFamily: 'Poppins',
@@ -233,13 +252,16 @@ class _ChatBotScreenState extends State<ChatBotScreen> {
                       ),
                       Row(
                         children: [
-                          Icon(Icons.circle, size: 8, color: Color(0xFF00D632)),
-                          SizedBox(width: 4),
+                          const Icon(Icons.circle, size: 8, color: Color(0xFF00D632)),
+                          const SizedBox(width: 4),
                           Flexible(
                             child: Text(
-                              'Assisten online SCA Laundry',
+                              LanguageService.text(
+                                'Assisten online SCA Laundry',
+                                'SCA Laundry online assistant',
+                              ),
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
+                              style: const TextStyle(
                                 fontFamily: 'Poppins',
                                 fontSize: 9.5,
                                 color: AppColors.textDark,
@@ -286,7 +308,7 @@ class _ChatBotScreenState extends State<ChatBotScreen> {
                                   vertical: 6,
                                 ),
                                 child: Text(
-                                  'Hari ini, ${_formatTodayDate()}',
+                                  '${LanguageService.text('Hari ini', 'Today')}, ${_formatTodayDate()}',
                                   style: const TextStyle(
                                     fontFamily: 'Poppins',
                                     fontSize: 9,
@@ -308,14 +330,21 @@ class _ChatBotScreenState extends State<ChatBotScreen> {
         ],
       ),
     );
+      },
+    );
   }
 
   String _formatTodayDate() {
     final now = DateTime.now();
-    const months = [
+    const monthsId = [
       'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
       'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
     ];
+    const monthsEn = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December'
+    ];
+    final months = LanguageService.instance.isEnglish ? monthsEn : monthsId;
     return '${now.day} ${months[now.month - 1]}';
   }
 
@@ -357,7 +386,10 @@ class _ChatBotScreenState extends State<ChatBotScreen> {
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  'CleanBOT sedang mengetik...',
+                  LanguageService.text(
+                    'CleanBOT sedang mengetik...',
+                    'CleanBOT is typing...',
+                  ),
                   style: TextStyle(
                     fontFamily: 'Poppins',
                     fontSize: 9.5,
@@ -499,7 +531,10 @@ class _ChatBotScreenState extends State<ChatBotScreen> {
                     children: [
                       _ActionChip(
                         icon: Icons.delivery_dining_outlined,
-                        label: 'Lacak Kurir',
+                        label: LanguageService.text(
+                          'Lacak Kurir',
+                          'Track Courier',
+                        ),
                         onTap: () {
                           Navigator.of(context).push(
                             MaterialPageRoute(
@@ -510,7 +545,10 @@ class _ChatBotScreenState extends State<ChatBotScreen> {
                       ),
                       _ActionChip(
                         icon: Icons.call_outlined,
-                        label: 'Hubungi admin',
+                        label: LanguageService.text(
+                          'Hubungi admin',
+                          'Contact admin',
+                        ),
                         onTap: _openWhatsApp,
                       ),
                     ],
@@ -583,7 +621,7 @@ class _ChatBotScreenState extends State<ChatBotScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Laundry $variant ($weight)',
+            '${LanguageService.text('Laundry', 'Laundry')} $variant ($weight)',
             style: const TextStyle(
               fontFamily: 'Poppins',
               fontSize: 9.5,
@@ -597,9 +635,12 @@ class _ChatBotScreenState extends State<ChatBotScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Estimasi selesai:',
-                style: TextStyle(
+              Text(
+                LanguageService.text(
+                  'Estimasi selesai:',
+                  'Estimated completion:',
+                ),
+                style: const TextStyle(
                   fontFamily: 'Poppins',
                   fontSize: 9,
                   color: AppColors.primary,
@@ -661,9 +702,12 @@ class _ChatBotScreenState extends State<ChatBotScreen> {
                   fontSize: 11,
                   color: AppColors.textDark,
                 ),
-                decoration: const InputDecoration(
-                  hintText: 'Ketik pesan untuk CleanBOT',
-                  hintStyle: TextStyle(
+                decoration: InputDecoration(
+                  hintText: LanguageService.text(
+                    'Ketik pesan untuk CleanBOT',
+                    'Type a message for CleanBOT',
+                  ),
+                  hintStyle: const TextStyle(
                     fontFamily: 'Poppins',
                     fontSize: 10.5,
                     color: AppColors.textHint,

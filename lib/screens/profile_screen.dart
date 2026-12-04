@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../constants/colors.dart';
 import '../services/auth_service.dart';
+import '../services/language_service.dart';
 import '../widgets/app_bottom_nav_bar.dart';
 import '../widgets/avatar_helper.dart';
 import 'dashboard_screen.dart';
@@ -33,7 +34,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String? _avatarUrl;
   double _latitude = -7.9826;
   double _longitude = 112.6308;
-  String _language = 'Indonesia (INA)';
+  String _language = LanguageService.instance.currentLanguage;
   Map<String, bool> _notificationSettings = {};
 
   @override
@@ -86,9 +87,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         if (user['longitude'] != null) {
           _longitude = double.tryParse(user['longitude'].toString()) ?? 0.0;
         }
-        if (user['language'] != null && (user['language'] as String).isNotEmpty) {
-          _language = user['language'] as String;
-        }
       });
     }
   }
@@ -126,10 +124,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _avatarUrl = newAvatar;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Foto profil berhasil diubah!'),
+        SnackBar(
+          content: Text(
+            LanguageService.text(
+              'Foto profil berhasil diubah!',
+              'Profile photo updated!',
+            ),
+          ),
           backgroundColor: AppColors.primary,
-          duration: Duration(seconds: 2),
+          duration: const Duration(seconds: 2),
         ),
       );
     }
@@ -183,10 +186,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Profil dan titik lokasi berhasil diperbarui.'),
+          SnackBar(
+            content: Text(
+              LanguageService.text(
+                'Profil dan titik lokasi berhasil diperbarui.',
+                'Profile and location pin updated.',
+              ),
+            ),
             backgroundColor: AppColors.primary,
-            duration: Duration(seconds: 2),
+            duration: const Duration(seconds: 2),
           ),
         );
       }
@@ -226,18 +234,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text(
-          'Sesuaikan Lokasi',
-          style: TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w700),
+        title: Text(
+          LanguageService.text('Sesuaikan Lokasi', 'Adjust Location'),
+          style: const TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w700),
         ),
-        content: const Text(
-          'Lokasi penjemputan dapat disesuaikan saat membuat pesanan laundry.',
-          style: TextStyle(fontFamily: 'Poppins'),
+        content: Text(
+          LanguageService.text(
+            'Lokasi penjemputan dapat disesuaikan saat membuat pesanan laundry.',
+            'Pickup location can be adjusted when creating a laundry order.',
+          ),
+          style: const TextStyle(fontFamily: 'Poppins'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Tutup'),
+            child: Text(LanguageService.tr('common_close')),
           ),
           FilledButton(
             onPressed: () {
@@ -248,7 +259,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               );
             },
-            child: const Text('Buat Pesanan'),
+            child: Text(LanguageService.text('Buat Pesanan', 'Create Order')),
           ),
         ],
       ),
@@ -259,18 +270,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text(
-          'Akun',
-          style: TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w700),
+        title: Text(
+          LanguageService.text('Akun', 'Account'),
+          style: const TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w700),
         ),
-        content: const Text(
-          'Masuk dengan akun lain atau tambahkan akun untuk melanjutkan.',
-          style: TextStyle(fontFamily: 'Poppins'),
+        content: Text(
+          LanguageService.text(
+            'Masuk dengan akun lain atau tambahkan akun untuk melanjutkan.',
+            'Sign in with another account or add an account to continue.',
+          ),
+          style: const TextStyle(fontFamily: 'Poppins'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Batal'),
+            child: Text(LanguageService.tr('common_cancel')),
           ),
           FilledButton(
             onPressed: () {
@@ -279,7 +293,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
               );
             },
-            child: const Text('Tambah Akun'),
+            child: Text(LanguageService.text('Tambah Akun', 'Add Account')),
           ),
         ],
       ),
@@ -290,22 +304,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final shouldLogout = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text(
-          'Keluar Akun',
-          style: TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w700),
+        title: Text(
+          LanguageService.tr('prof_logout'),
+          style: const TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w700),
         ),
-        content: const Text(
-          'Apakah Anda yakin ingin keluar dari akun?',
-          style: TextStyle(fontFamily: 'Poppins'),
+        content: Text(
+          LanguageService.tr('prof_logout_dialog_msg'),
+          style: const TextStyle(fontFamily: 'Poppins'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Batal'),
+            child: Text(LanguageService.tr('prof_logout_cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Keluar'),
+            child: Text(LanguageService.text('Keluar', 'Log Out')),
           ),
         ],
       ),
@@ -323,113 +337,123 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 8, 18, 4),
-              child: SizedBox(
-                height: 44,
-                child: Row(
-                  children: [
-                    IconButton(
-                      onPressed: _goBack,
-                      icon: const Icon(
-                        Icons.arrow_back_rounded,
-                        color: AppColors.primary,
-                      ),
-                      tooltip: 'Kembali',
-                    ),
-                    const Expanded(
-                      child: Text(
-                        'Profil Pengguna',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontFamily: 'Poppins',
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textDark,
+    return ListenableBuilder(
+      listenable: LanguageService.instance,
+      builder: (context, _) {
+        final isEn = LanguageService.instance.isEnglish;
+        return Scaffold(
+          backgroundColor: AppColors.background,
+          body: SafeArea(
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 4),
+                  child: SizedBox(
+                    height: 44,
+                    child: Row(
+                      children: [
+                        IconButton(
+                          onPressed: _goBack,
+                          icon: const Icon(
+                            Icons.arrow_back_rounded,
+                            color: AppColors.primary,
+                          ),
+                          tooltip: LanguageService.tr('common_back'),
                         ),
-                      ),
-                    ),
-                    const SizedBox(width: 48),
-                  ],
-                ),
-              ),
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
-                child: Column(
-                  children: [
-                    _buildProfileHeader(),
-                    const SizedBox(height: 12),
-                    _buildMenuCard([
-                      _ProfileMenuItem(
-                        icon: Icons.badge_outlined,
-                        label: 'Edit Profil dan Informasi',
-                        onTap: _editProfile,
-                      ),
-                      _ProfileMenuItem(
-                        icon: Icons.location_on_outlined,
-                        label: 'Sesuaikan Lokasi',
-                        onTap: _showLocationInfo,
-                      ),
-                      _ProfileMenuItem(
-                        icon: Icons.translate_rounded,
-                        label: 'Bahasa',
-                        onTap: _chooseLanguage,
-                        trailingLabel: _language == 'English (US)'
-                            ? 'EN'
-                            : null,
-                      ),
-                    ]),
-                    const SizedBox(height: 10),
-                    _buildMenuCard([
-                      _ProfileMenuItem(
-                        icon: Icons.notifications_none_rounded,
-                        label: 'Kelola Notifikasi',
-                        onTap: _manageNotifications,
-                      ),
-                      _ProfileMenuItem(
-                        icon: Icons.history_rounded,
-                        label: 'Riwayat Pesanan',
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const RiwayatPesananScreen(),
+                        Expanded(
+                          child: Text(
+                            LanguageService.tr('prof_header'),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontFamily: 'Poppins',
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textDark,
+                            ),
                           ),
                         ),
-                      ),
-                    ]),
-                    const SizedBox(height: 10),
-                    _buildMenuCard([
-                      _ProfileMenuItem(
-                        icon: Icons.person_add_alt_1_rounded,
-                        label: 'Ganti Akun atau Tambah akun',
-                        onTap: _showAccountOptions,
-                      ),
-                      _ProfileMenuItem(
-                        icon: Icons.logout_rounded,
-                        label: 'Keluar',
-                        onTap: _confirmLogout,
-                        isDestructive: true,
-                      ),
-                    ]),
-                  ],
+                        const SizedBox(width: 48),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    physics: const BouncingScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
+                    child: Column(
+                      children: [
+                        _buildProfileHeader(),
+                        const SizedBox(height: 12),
+                        _buildMenuCard([
+                          _ProfileMenuItem(
+                            icon: Icons.badge_outlined,
+                            label: LanguageService.tr('prof_edit'),
+                            onTap: _editProfile,
+                          ),
+                          _ProfileMenuItem(
+                            icon: Icons.location_on_outlined,
+                            label: LanguageService.text(
+                              'Sesuaikan Lokasi',
+                              'Adjust Location',
+                            ),
+                            onTap: _showLocationInfo,
+                          ),
+                          _ProfileMenuItem(
+                            icon: Icons.translate_rounded,
+                            label: LanguageService.tr('prof_language'),
+                            onTap: _chooseLanguage,
+                            trailingLabel: isEn ? 'EN' : 'ID',
+                          ),
+                        ]),
+                        const SizedBox(height: 10),
+                        _buildMenuCard([
+                          _ProfileMenuItem(
+                            icon: Icons.notifications_none_rounded,
+                            label: LanguageService.tr('prof_notification'),
+                            onTap: _manageNotifications,
+                          ),
+                          _ProfileMenuItem(
+                            icon: Icons.history_rounded,
+                            label: LanguageService.tr('hist_title'),
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const RiwayatPesananScreen(),
+                              ),
+                            ),
+                          ),
+                        ]),
+                        const SizedBox(height: 10),
+                        _buildMenuCard([
+                          _ProfileMenuItem(
+                            icon: Icons.person_add_alt_1_rounded,
+                            label: LanguageService.text(
+                              'Ganti Akun atau Tambah akun',
+                              'Switch or Add Account',
+                            ),
+                            onTap: _showAccountOptions,
+                          ),
+                          _ProfileMenuItem(
+                            icon: Icons.logout_rounded,
+                            label: LanguageService.text('Keluar', 'Log Out'),
+                            onTap: _confirmLogout,
+                            isDestructive: true,
+                          ),
+                        ]),
+                      ],
+                    ),
+                  ),
+                ),
+                AppBottomNavBar(
+                  currentIndex: 4,
+                  isBeranda: false,
+                  onItemSelected: _onBottomNavTap,
+                ),
+              ],
             ),
-            AppBottomNavBar(
-              currentIndex: 4,
-              isBeranda: false,
-              onItemSelected: _onBottomNavTap,
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 

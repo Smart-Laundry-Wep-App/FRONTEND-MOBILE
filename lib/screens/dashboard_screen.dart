@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../constants/colors.dart';
 import '../services/auth_service.dart';
+import '../services/language_service.dart';
 import '../widgets/app_bottom_nav_bar.dart';
 import '../widgets/custom_icons.dart';
 import 'info_layanan_screen.dart';
@@ -93,18 +94,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text(
-          'Keluar Akun',
-          style: TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.bold),
+        title: Text(
+          LanguageService.tr('prof_logout'),
+          style: const TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.bold),
         ),
-        content: const Text(
-          'Apakah Anda ingin kembali ke halaman Login?',
-          style: TextStyle(fontFamily: 'Poppins', fontSize: 13),
+        content: Text(
+          LanguageService.text(
+            'Apakah Anda ingin kembali ke halaman Login?',
+            'Do you want to return to the Login page?',
+          ),
+          style: const TextStyle(fontFamily: 'Poppins', fontSize: 13),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal', style: TextStyle(fontFamily: 'Poppins')),
+            child: Text(
+              LanguageService.tr('common_cancel'),
+              style: const TextStyle(fontFamily: 'Poppins'),
+            ),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
@@ -117,9 +124,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 );
               }
             },
-            child: const Text(
-              'Keluar',
-              style: TextStyle(fontFamily: 'Poppins', color: Colors.white),
+            child: Text(
+              LanguageService.text('Keluar', 'Log Out'),
+              style: const TextStyle(fontFamily: 'Poppins', color: Colors.white),
             ),
           ),
         ],
@@ -129,29 +136,32 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final media = MediaQuery.of(context);
-    final screenWidth = media.size.width;
-    final screenHeight = media.size.height;
+    return ListenableBuilder(
+      listenable: LanguageService.instance,
+      builder: (context, _) {
+        final media = MediaQuery.of(context);
+        final screenWidth = media.size.width;
+        final screenHeight = media.size.height;
 
-    // Responsive scaling based on device width & height
-    final scale = (screenWidth / 375).clamp(1.0, 1.25);
-    final horizontalPadding = (screenWidth * 0.05).clamp(16.0, 24.0);
+        // Responsive scaling based on device width & height
+        final scale = (screenWidth / 375).clamp(1.0, 1.25);
+        final horizontalPadding = (screenWidth * 0.05).clamp(16.0, 24.0);
 
-    // Responsive Quick Action sizes
-    final quickActionBoxSize =
-        ((screenWidth - (horizontalPadding * 2) - (3 * 12)) / 4).clamp(
-          66.0,
-          84.0,
-        );
-    final quickActionIconSize = (26.0 * scale).clamp(26.0, 32.0);
-    final quickActionFontSize = (11.0 * scale).clamp(11.0, 13.0);
+        // Responsive Quick Action sizes
+        final quickActionBoxSize =
+            ((screenWidth - (horizontalPadding * 2) - (3 * 12)) / 4).clamp(
+              66.0,
+              84.0,
+            );
+        final quickActionIconSize = (26.0 * scale).clamp(26.0, 32.0);
+        final quickActionFontSize = (11.0 * scale).clamp(11.0, 13.0);
 
-    // Responsive Service Card sizes
-    final serviceCardHeight = (screenWidth * 0.31).clamp(120.0, 150.0);
-    final serviceIconSize = (44.0 * scale).clamp(44.0, 54.0);
-    final serviceTitleSize = (11.5 * scale).clamp(11.5, 13.5);
+        // Responsive Service Card sizes
+        final serviceCardHeight = (screenWidth * 0.31).clamp(120.0, 150.0);
+        final serviceIconSize = (44.0 * scale).clamp(44.0, 54.0);
+        final serviceTitleSize = (11.5 * scale).clamp(11.5, 13.5);
 
-    return Scaffold(
+        return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: Column(
@@ -299,7 +309,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Text(
-                            'Layanan Laundry',
+                            LanguageService.text(
+                              'Layanan Laundry',
+                              'Laundry Services',
+                            ),
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontFamily: 'Poppins',
@@ -311,7 +324,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Bersih, Rapih, Tepat Waktu',
+                            LanguageService.text(
+                              'Bersih, Rapih, Tepat Waktu',
+                              'Clean, Neat, On Time',
+                            ),
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontFamily: 'Poppins',
@@ -331,7 +347,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         _buildQuickActionItem(
-                          label: 'Pesanan',
+                          label: LanguageService.text('Pesanan', 'Order'),
                           icon: Icon(
                             Icons.shopping_cart_outlined,
                             color: AppColors.primary,
@@ -343,7 +359,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         ),
                         // 3. Flow Promo -> Page Promo
                         _buildQuickActionItem(
-                          label: 'Promo',
+                          label: LanguageService.tr('dash_quick_promo'),
                           icon: Icon(
                             Icons.percent_rounded,
                             color: AppColors.primary,
@@ -354,7 +370,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           fontSize: quickActionFontSize,
                         ),
                         _buildQuickActionItem(
-                          label: 'Tracking',
+                          label: LanguageService.text('Tracking', 'Tracking'),
                           icon: TrackingMapIcon(
                             size: quickActionIconSize,
                             color: AppColors.primary,
@@ -364,7 +380,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           fontSize: quickActionFontSize,
                         ),
                         _buildQuickActionItem(
-                          label: 'Hubungi',
+                          label: LanguageService.text('Hubungi', 'Contact'),
                           icon: Icon(
                             Icons.help_outline_rounded,
                             color: AppColors.primary,
@@ -383,7 +399,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          'Info Layanan',
+                          LanguageService.text('Info Layanan', 'Services Info'),
                           style: TextStyle(
                             fontFamily: 'Poppins',
                             fontSize: (16.0 * scale).clamp(16.0, 19.0),
@@ -394,7 +410,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         GestureDetector(
                           onTap: _navigateToInfoLayanan,
                           child: Text(
-                            'Lihat Semua',
+                            LanguageService.tr('dash_view_all'),
                             style: TextStyle(
                               fontFamily: 'Poppins',
                               fontSize: (12.0 * scale).clamp(12.0, 14.0),
@@ -412,7 +428,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       children: [
                         Expanded(
                           child: _buildServiceCard(
-                            title: 'Cuci Kering',
+                            title: LanguageService.text('Cuci Kering', 'Dry Wash'),
                             iconWidget: WashingMachineIcon(
                               size: serviceIconSize,
                               color: AppColors.primary,
@@ -425,7 +441,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         const SizedBox(width: 12),
                         Expanded(
                           child: _buildServiceCard(
-                            title: 'Cuci Setrika',
+                            title: LanguageService.text('Cuci Setrika', 'Wash & Iron'),
                             iconWidget: IronIcon(
                               size: serviceIconSize,
                               color: AppColors.primary,
@@ -438,7 +454,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         const SizedBox(width: 12),
                         Expanded(
                           child: _buildServiceCard(
-                            title: 'Express',
+                            title: LanguageService.text('Express', 'Express'),
                             iconWidget: TshirtIcon(
                               size: serviceIconSize,
                               color: AppColors.primary,
@@ -457,7 +473,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          'Pesanan Aktif',
+                          LanguageService.tr('dash_active_orders'),
                           style: TextStyle(
                             fontFamily: 'Poppins',
                             fontSize: (16.0 * scale).clamp(16.0, 19.0),
@@ -468,7 +484,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         GestureDetector(
                           onTap: _navigateToGpsTracking,
                           child: Text(
-                            'Lacak Status',
+                            LanguageService.text('Lacak Status', 'Track Status'),
                             style: TextStyle(
                               fontFamily: 'Poppins',
                               fontSize: (12.0 * scale).clamp(12.0, 14.0),
@@ -551,9 +567,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                             6,
                                           ),
                                         ),
-                                        child: const Text(
-                                          'Sedang Dicuci',
-                                          style: TextStyle(
+                                        child: Text(
+                                          LanguageService.tr('dash_status_washing'),
+                                          style: const TextStyle(
                                             fontFamily: 'Poppins',
                                             fontSize: 9.5,
                                             fontWeight: FontWeight.w600,
@@ -565,7 +581,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
-                                    'Cuci Komplit • 3.5 Kg • Estimasi 16.00 WIB',
+                                    LanguageService.text(
+                                      'Cuci Komplit • 3.5 Kg • Estimasi 16.00 WIB',
+                                      'Complete Wash • 3.5 Kg • Est. 16.00 WIB',
+                                    ),
                                     style: TextStyle(
                                       fontFamily: 'Poppins',
                                       fontSize: (10.5 * scale).clamp(
@@ -595,7 +614,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          'Promo Menarik',
+                          LanguageService.text('Promo Menarik', 'Hot Promos'),
                           style: TextStyle(
                             fontFamily: 'Poppins',
                             fontSize: (16.0 * scale).clamp(16.0, 19.0),
@@ -606,7 +625,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         GestureDetector(
                           onTap: _navigateToPromo,
                           child: Text(
-                            'Lihat Promo',
+                            LanguageService.text('Lihat Promo', 'See Promos'),
                             style: TextStyle(
                               fontFamily: 'Poppins',
                               fontSize: (12.0 * scale).clamp(12.0, 14.0),
@@ -657,9 +676,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                       ),
                                       borderRadius: BorderRadius.circular(6),
                                     ),
-                                    child: const Text(
-                                      'Promo Spesial',
-                                      style: TextStyle(
+                                    child: Text(
+                                      LanguageService.text(
+                                        'Promo Spesial',
+                                        'Special Promo',
+                                      ),
+                                      style: const TextStyle(
                                         fontFamily: 'Poppins',
                                         fontSize: 10,
                                         fontWeight: FontWeight.w700,
@@ -669,7 +691,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   ),
                                   const SizedBox(height: 8),
                                   Text(
-                                    'Diskon 20% Mahasiswa Baru',
+                                    LanguageService.text(
+                                      'Diskon 20% Mahasiswa Baru',
+                                      '20% Off for New Students',
+                                    ),
                                     style: TextStyle(
                                       fontFamily: 'Poppins',
                                       fontSize: (15.0 * scale).clamp(
@@ -682,7 +707,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    'Gunakan kode promo HEMAT20 sekarang!',
+                                    LanguageService.text(
+                                      'Gunakan kode promo HEMAT20 sekarang!',
+                                      'Use promo code HEMAT20 now!',
+                                    ),
                                     style: TextStyle(
                                       fontFamily: 'Poppins',
                                       fontSize: (11.0 * scale).clamp(
@@ -707,9 +735,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 color: Colors.white,
                                 borderRadius: BorderRadius.circular(20),
                               ),
-                              child: const Text(
-                                'Klaim',
-                                style: TextStyle(
+                              child: Text(
+                                LanguageService.text('Klaim', 'Claim'),
+                                style: const TextStyle(
                                   fontFamily: 'Poppins',
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w700,
@@ -736,6 +764,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ],
         ),
       ),
+    );
+      },
     );
   }
 

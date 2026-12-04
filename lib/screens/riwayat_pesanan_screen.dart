@@ -123,6 +123,21 @@ class _RiwayatPesananScreenState extends State<RiwayatPesananScreen> {
     }
   }
 
+  String _localizedServiceName(String serviceName) {
+    if (!LanguageService.instance.isEnglish) return serviceName;
+    return serviceName
+        .replaceAll('Cuci Kering', 'Dry Wash')
+        .replaceAll('Cuci Setrika', 'Wash & Iron')
+        .replaceAll('Cuci Express', 'Express Wash');
+  }
+
+  String _localizedMonth(String month) {
+    if (!LanguageService.instance.isEnglish) return month;
+    return month
+        .replaceAll('Okt ', 'Oct ')
+        .replaceAll('Agt ', 'Aug ');
+  }
+
   void _selectDateFilter() {
     showModalBottomSheet(
       context: context,
@@ -137,9 +152,9 @@ class _RiwayatPesananScreenState extends State<RiwayatPesananScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text(
-                  'Pilih Bulan',
-                  style: TextStyle(
+                Text(
+                  LanguageService.text('Pilih Bulan', 'Select Month'),
+                  style: const TextStyle(
                     fontFamily: 'Poppins',
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
@@ -151,7 +166,7 @@ class _RiwayatPesananScreenState extends State<RiwayatPesananScreen> {
                   final isSelected = m == _selectedMonth;
                   return ListTile(
                     title: Text(
-                      m,
+                      _localizedMonth(m),
                       style: TextStyle(
                         fontFamily: 'Poppins',
                         fontWeight: isSelected
@@ -183,12 +198,15 @@ class _RiwayatPesananScreenState extends State<RiwayatPesananScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final media = MediaQuery.of(context);
-    final screenWidth = media.size.width;
-    final scale = (screenWidth / 375).clamp(1.0, 1.25);
-    final horizontalPadding = (screenWidth * 0.05).clamp(16.0, 24.0);
+    return ListenableBuilder(
+      listenable: LanguageService.instance,
+      builder: (context, _) {
+        final media = MediaQuery.of(context);
+        final screenWidth = media.size.width;
+        final scale = (screenWidth / 375).clamp(1.0, 1.25);
+        final horizontalPadding = (screenWidth * 0.05).clamp(16.0, 24.0);
 
-    return Scaffold(
+        return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: Column(
@@ -303,9 +321,12 @@ class _RiwayatPesananScreenState extends State<RiwayatPesananScreen> {
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
-                                  'Filter Tanggal',
-                                  style: TextStyle(
+                                Text(
+                                  LanguageService.text(
+                                    'Filter Tanggal',
+                                    'Date Filter',
+                                  ),
+                                  style: const TextStyle(
                                     fontFamily: 'Poppins',
                                     fontSize: 10.5,
                                     fontWeight: FontWeight.w600,
@@ -314,7 +335,7 @@ class _RiwayatPesananScreenState extends State<RiwayatPesananScreen> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  _selectedMonth,
+                                  _localizedMonth(_selectedMonth),
                                   style: const TextStyle(
                                     fontFamily: 'Poppins',
                                     fontSize: 14.5,
@@ -341,16 +362,19 @@ class _RiwayatPesananScreenState extends State<RiwayatPesananScreen> {
                         padding: const EdgeInsets.symmetric(vertical: 40),
                         child: Center(
                           child: Column(
-                            children: const [
-                              Icon(
+                            children: [
+                              const Icon(
                                 Icons.inbox_outlined,
                                 size: 48,
                                 color: AppColors.textMuted,
                               ),
-                              SizedBox(height: 10),
+                              const SizedBox(height: 10),
                               Text(
-                                'Tidak ada pesanan pada kategori ini',
-                                style: TextStyle(
+                                LanguageService.text(
+                                  'Tidak ada pesanan pada kategori ini',
+                                  'No orders in this category',
+                                ),
+                                style: const TextStyle(
                                   fontFamily: 'Poppins',
                                   fontSize: 12.5,
                                   color: AppColors.textMuted,
@@ -381,6 +405,8 @@ class _RiwayatPesananScreenState extends State<RiwayatPesananScreen> {
         ),
       ),
     );
+      },
+    );
   }
 
   Widget _buildOrderCard(RiwayatOrderItem order, double scale) {
@@ -396,7 +422,9 @@ class _RiwayatPesananScreenState extends State<RiwayatPesananScreen> {
           ScaffoldMessenger.of(context).hideCurrentSnackBar();
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Detail pesanan ${order.orderId}'),
+              content: Text(
+                '${LanguageService.tr('hist_detail')} ${order.orderId}',
+              ),
               duration: const Duration(seconds: 1),
               behavior: SnackBarBehavior.floating,
             ),
@@ -436,7 +464,7 @@ class _RiwayatPesananScreenState extends State<RiwayatPesananScreen> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    order.serviceName,
+                    _localizedServiceName(order.serviceName),
                     style: TextStyle(
                       fontFamily: 'Poppins',
                       fontSize: (13.0 * scale).clamp(13.0, 15.0),
@@ -470,7 +498,9 @@ class _RiwayatPesananScreenState extends State<RiwayatPesananScreen> {
                     : null,
               ),
               child: Text(
-                order.status,
+                isBerlangsung
+                    ? LanguageService.tr('hist_tab_active')
+                    : LanguageService.tr('hist_tab_done'),
                 style: TextStyle(
                   fontFamily: 'Poppins',
                   fontSize: 10.5,

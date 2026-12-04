@@ -59,7 +59,10 @@ class _JamOperasionalScreenState extends State<JamOperasionalScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return ListenableBuilder(
+      listenable: LanguageService.instance,
+      builder: (context, _) {
+        return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: Column(
@@ -133,9 +136,9 @@ class _JamOperasionalScreenState extends State<JamOperasionalScreen> {
                           const SizedBox(height: 20),
 
                           // Title: Jam Operasional
-                          const Text(
-                            'Jam Operasional',
-                            style: TextStyle(
+                          Text(
+                            LanguageService.tr('hours_title'),
+                            style: const TextStyle(
                               fontFamily: 'Poppins',
                               fontSize: 16,
                               fontWeight: FontWeight.w700,
@@ -160,18 +163,21 @@ class _JamOperasionalScreenState extends State<JamOperasionalScreen> {
                               ),
                             ),
                             child: Column(
-                              children: const [
+                              children: [
                                 Text(
-                                  'Senin - Sabtu',
-                                  style: TextStyle(
+                                  LanguageService.text(
+                                    'Senin - Sabtu',
+                                    'Monday - Saturday',
+                                  ),
+                                  style: const TextStyle(
                                     fontFamily: 'Poppins',
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w700,
                                     color: AppColors.textDark,
                                   ),
                                 ),
-                                SizedBox(height: 4),
-                                Text(
+                                const SizedBox(height: 4),
+                                const Text(
                                   '07.00 - 19.00',
                                   style: TextStyle(
                                     fontFamily: 'Poppins',
@@ -181,10 +187,13 @@ class _JamOperasionalScreenState extends State<JamOperasionalScreen> {
                                     letterSpacing: 0.5,
                                   ),
                                 ),
-                                SizedBox(height: 2),
+                                const SizedBox(height: 2),
                                 Text(
-                                  'Waktu Indonesia Barat',
-                                  style: TextStyle(
+                                  LanguageService.text(
+                                    'Waktu Indonesia Barat',
+                                    'Western Indonesian Time (WIB)',
+                                  ),
+                                  style: const TextStyle(
                                     fontFamily: 'Poppins',
                                     fontSize: 10,
                                     fontWeight: FontWeight.w400,
@@ -245,20 +254,26 @@ class _JamOperasionalScreenState extends State<JamOperasionalScreen> {
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
-                              children: const [
+                              children: [
                                 Text(
-                                  'Catatan Khusus',
-                                  style: TextStyle(
+                                  LanguageService.text(
+                                    'Catatan Khusus',
+                                    'Special Note',
+                                  ),
+                                  style: const TextStyle(
                                     fontFamily: 'Poppins',
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700,
                                     color: AppColors.textDark,
                                   ),
                                 ),
-                                SizedBox(height: 2),
+                                const SizedBox(height: 2),
                                 Text(
-                                  'Layanan tetap buka pada hari libur nasional\n(sedikit penyesuaian)',
-                                  style: TextStyle(
+                                  LanguageService.text(
+                                    'Layanan tetap buka pada hari libur nasional\n(sedikit penyesuaian)',
+                                    'Services remain open on national holidays\n(with slight adjustments)',
+                                  ),
+                                  style: const TextStyle(
                                     fontFamily: 'Poppins',
                                     fontSize: 10,
                                     fontWeight: FontWeight.w400,
@@ -287,6 +302,8 @@ class _JamOperasionalScreenState extends State<JamOperasionalScreen> {
           ],
         ),
       ),
+    );
+      },
     );
   }
 }

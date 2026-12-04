@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../constants/colors.dart';
 import '../services/auth_service.dart';
+import '../services/language_service.dart';
 
 class AvatarHelper {
   static final ImagePicker _picker = ImagePicker();
@@ -31,9 +32,9 @@ class AvatarHelper {
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
-              const Text(
-                'Ganti Foto Profil',
-                style: TextStyle(
+              Text(
+                LanguageService.tr('edit_prof_photo_change'),
+                style: const TextStyle(
                   fontFamily: 'Poppins',
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
@@ -50,18 +51,24 @@ class AvatarHelper {
                   ),
                   child: const Icon(Icons.photo_library_rounded, color: AppColors.primary),
                 ),
-                title: const Text(
-                  'Pilih dari Galeri / Penyimpanan',
-                  style: TextStyle(
+                title: Text(
+                  LanguageService.text(
+                    'Pilih dari Galeri / Penyimpanan',
+                    'Choose from Gallery / Storage',
+                  ),
+                  style: const TextStyle(
                     fontFamily: 'Poppins',
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
                     color: AppColors.textDark,
                   ),
                 ),
-                subtitle: const Text(
-                  'Ambil foto yang sudah tersimpan di perangkat',
-                  style: TextStyle(fontFamily: 'Poppins', fontSize: 11, color: AppColors.textMuted),
+                subtitle: Text(
+                  LanguageService.text(
+                    'Ambil foto yang sudah tersimpan di perangkat',
+                    'Pick a photo saved on your device',
+                  ),
+                  style: const TextStyle(fontFamily: 'Poppins', fontSize: 11, color: AppColors.textMuted),
                 ),
                 onTap: () => Navigator.pop(bottomSheetContext, ImageSource.gallery),
               ),
@@ -75,18 +82,24 @@ class AvatarHelper {
                   ),
                   child: const Icon(Icons.camera_alt_rounded, color: AppColors.primary),
                 ),
-                title: const Text(
-                  'Ambil Foto dengan Kamera',
-                  style: TextStyle(
+                title: Text(
+                  LanguageService.text(
+                    'Ambil Foto dengan Kamera',
+                    'Take Photo with Camera',
+                  ),
+                  style: const TextStyle(
                     fontFamily: 'Poppins',
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
                     color: AppColors.textDark,
                   ),
                 ),
-                subtitle: const Text(
-                  'Buka kamera dan ambil foto baru sekarang',
-                  style: TextStyle(fontFamily: 'Poppins', fontSize: 11, color: AppColors.textMuted),
+                subtitle: Text(
+                  LanguageService.text(
+                    'Buka kamera dan ambil foto baru sekarang',
+                    'Open camera and take a new photo now',
+                  ),
+                  style: const TextStyle(fontFamily: 'Poppins', fontSize: 11, color: AppColors.textMuted),
                 ),
                 onTap: () => Navigator.pop(bottomSheetContext, ImageSource.camera),
               ),
@@ -120,7 +133,9 @@ class AvatarHelper {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Gagal memilih foto: $e'),
+            content: Text(
+              '${LanguageService.text('Gagal memilih foto', 'Failed to pick photo')}: $e',
+            ),
             backgroundColor: Colors.redAccent,
           ),
         );

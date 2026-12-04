@@ -53,6 +53,27 @@ class _NotificationSettingsScreenState
     ...widget.initialSettings,
   };
 
+  static const Map<String, String> _enLabels = {
+    'Umum': 'General',
+    'Pembaruan Sistem dan Layanan': 'System & Service Updates',
+    'Lainnya': 'Others',
+    'Notifikasi Umum': 'General Notifications',
+    'Suara': 'Sound',
+    'Getar': 'Vibrate',
+    'Pembaruan Aplikasi': 'App Updates',
+    'Pengingat Tagihan': 'Billing Reminders',
+    'Promosi': 'Promotions',
+    'Diskon Tersedia': 'Discounts Available',
+    'Permintaan Pembayaran': 'Payment Requests',
+    'Layanan Baru Tersedia': 'New Services Available',
+    'Tips Baru Tersedia': 'New Tips Available',
+  };
+
+  String _displayText(String key) {
+    if (!LanguageService.instance.isEnglish) return key;
+    return _enLabels[key] ?? key;
+  }
+
   void _updateSetting(String label, bool value) {
     setState(() => _settings[label] = value);
     widget.onSettingsChanged(Map<String, bool>.of(_settings));
@@ -60,67 +81,72 @@ class _NotificationSettingsScreenState
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
-              child: Row(
-                children: [
-                  Material(
-                    color: AppColors.primary,
-                    shape: const CircleBorder(),
-                    child: InkWell(
-                      key: const Key('notification-back'),
-                      onTap: () => Navigator.pop(context),
-                      customBorder: const CircleBorder(),
-                      child: const SizedBox(
-                        width: 38,
-                        height: 38,
-                        child: Icon(
-                          Icons.arrow_back_rounded,
-                          color: Colors.white,
-                          size: 22,
+    return ListenableBuilder(
+      listenable: LanguageService.instance,
+      builder: (context, _) {
+        return Scaffold(
+          backgroundColor: Colors.white,
+          body: SafeArea(
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
+                  child: Row(
+                    children: [
+                      Material(
+                        color: AppColors.primary,
+                        shape: const CircleBorder(),
+                        child: InkWell(
+                          key: const Key('notification-back'),
+                          onTap: () => Navigator.pop(context),
+                          customBorder: const CircleBorder(),
+                          child: const SizedBox(
+                            width: 38,
+                            height: 38,
+                            child: Icon(
+                              Icons.arrow_back_rounded,
+                              color: Colors.white,
+                              size: 22,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      LanguageService.tr('notif_title'),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontFamily: 'Poppins',
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primary,
+                      Expanded(
+                        child: Text(
+                          LanguageService.tr('notif_title'),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontFamily: 'Poppins',
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primary,
+                          ),
+                        ),
                       ),
+                      const SizedBox(width: 38),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    physics: const BouncingScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
+                    child: Column(
+                      children: [
+                        for (var index = 0; index < _groups.length; index++) ...[
+                          _buildGroup(_groups[index]),
+                          if (index < _groups.length - 1)
+                            const SizedBox(height: 10),
+                        ],
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 38),
-                ],
-              ),
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
-                child: Column(
-                  children: [
-                    for (var index = 0; index < _groups.length; index++) ...[
-                      _buildGroup(_groups[index]),
-                      if (index < _groups.length - 1)
-                        const SizedBox(height: 10),
-                    ],
-                  ],
                 ),
-              ),
+              ],
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
@@ -138,7 +164,7 @@ class _NotificationSettingsScreenState
           Padding(
             padding: const EdgeInsets.only(bottom: 3),
             child: Text(
-              group.title,
+              _displayText(group.title),
               style: const TextStyle(
                 fontFamily: 'Poppins',
                 fontSize: 10,
@@ -155,13 +181,14 @@ class _NotificationSettingsScreenState
   }
 
   Widget _buildOption(String label, bool isEnabled) {
+    final displayLabel = _displayText(label);
     return SizedBox(
       height: 26,
       child: Row(
         children: [
           Expanded(
             child: Text(
-              label,
+              displayLabel,
               style: const TextStyle(
                 fontFamily: 'Poppins',
                 fontSize: 9.5,
@@ -173,8 +200,10 @@ class _NotificationSettingsScreenState
             key: Key('notification-switch-$label'),
             button: true,
             toggled: isEnabled,
-            label: label,
-            value: isEnabled ? 'Aktif' : 'Nonaktif',
+            label: displayLabel,
+            value: isEnabled
+                ? LanguageService.text('Aktif', 'On')
+                : LanguageService.text('Nonaktif', 'Off'),
             onTap: () => _updateSetting(label, !isEnabled),
             child: GestureDetector(
               onTap: () => _updateSetting(label, !isEnabled),

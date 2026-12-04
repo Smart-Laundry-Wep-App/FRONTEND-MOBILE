@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../constants/colors.dart';
 import '../services/auth_service.dart';
+import '../services/language_service.dart';
 import 'dashboard_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -54,12 +55,24 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final confirmPassword = _confirmPasswordController.text;
 
     if (email.isEmpty || nama.isEmpty || password.isEmpty) {
-      _showFeedback('Nama, Email, dan Password wajib diisi.', isError: true);
+      _showFeedback(
+        LanguageService.text(
+          'Nama, Email, dan Password wajib diisi.',
+          'Name, Email, and Password are required.',
+        ),
+        isError: true,
+      );
       return;
     }
 
     if (password != confirmPassword) {
-      _showFeedback('Konfirmasi password tidak cocok dengan password.', isError: true);
+      _showFeedback(
+        LanguageService.text(
+          'Konfirmasi password tidak cocok dengan password.',
+          'Password confirmation does not match.',
+        ),
+        isError: true,
+      );
       return;
     }
 
@@ -77,7 +90,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
       setState(() => _isLoading = false);
 
       if (result.success) {
-        _showFeedback('Registrasi berhasil! Selamat datang, $nama.');
+        _showFeedback(
+          LanguageService.text(
+            'Registrasi berhasil! Selamat datang, $nama.',
+            'Registration successful! Welcome, $nama.',
+          ),
+        );
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(builder: (_) => const DashboardScreen()),
         );
@@ -87,7 +105,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);
-      _showFeedback('Terjadi kesalahan: $e', isError: true);
+      _showFeedback('${LanguageService.tr('common_error')}: $e', isError: true);
     }
   }
 
@@ -97,7 +115,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return ListenableBuilder(
+      listenable: LanguageService.instance,
+      builder: (context, _) {
+        return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: Center(
@@ -141,10 +162,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   const SizedBox(height: 2),
 
                   // Slogan
-                  const Text(
-                    'CUCI BERSIH, CEPAT & TEPAT WAKTU',
+                  Text(
+                    LanguageService.tr('login_tagline'),
                     textAlign: TextAlign.center,
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontFamily: 'Poppins',
                       fontSize: 11.5,
                       fontWeight: FontWeight.w700,
@@ -155,8 +176,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   const SizedBox(height: 12),
 
                   // Subtitle
-                  const Text(
-                    'Selamat Datang! Silahkan\nBuat Akun Anda',
+                  Text(
+                    LanguageService.text(
+                      'Selamat Datang! Silahkan\nBuat Akun Anda',
+                      'Welcome! Please\nCreate Your Account',
+                    ),
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontFamily: 'Poppins',
@@ -216,9 +240,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   const SizedBox(height: 12),
 
                   // Label: NAMA
-                  const Text(
-                    'NAMA',
-                    style: TextStyle(
+                  Text(
+                    LanguageService.text('NAMA', 'NAME'),
+                    style: const TextStyle(
                       fontFamily: 'Poppins',
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
@@ -323,9 +347,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   const SizedBox(height: 12),
 
                   // Label: ULANGI PASSWORD
-                  const Text(
-                    'ULANGI PASSWORD',
-                    style: TextStyle(
+                  Text(
+                    LanguageService.tr('reg_field_confirm_pass'),
+                    style: const TextStyle(
                       fontFamily: 'Poppins',
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
@@ -404,9 +428,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
                             ),
                           )
-                        : const Text(
-                            'Lanjut',
-                            style: TextStyle(
+                        : Text(
+                            LanguageService.text('Lanjut', 'Continue'),
+                            style: const TextStyle(
                               fontFamily: 'Poppins',
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
@@ -420,9 +444,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     child: GestureDetector(
                       onTap: _onLoginTap,
                       child: RichText(
-                        text: const TextSpan(
-                          text: 'Sudah punya akun? ',
-                          style: TextStyle(
+                        text: TextSpan(
+                          text: '${LanguageService.tr('reg_has_account')} ',
+                          style: const TextStyle(
                             fontFamily: 'Poppins',
                             fontSize: 11,
                             fontWeight: FontWeight.w400,
@@ -430,8 +454,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           ),
                           children: [
                             TextSpan(
-                              text: 'Login Sekarang',
-                              style: TextStyle(
+                              text: LanguageService.tr('reg_login_now'),
+                              style: const TextStyle(
                                 fontFamily: 'Poppins',
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
@@ -450,6 +474,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
           ),
         ),
       ),
+    );
+      },
     );
   }
 }

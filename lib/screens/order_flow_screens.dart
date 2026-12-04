@@ -1,16 +1,27 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../constants/colors.dart';
+import '../services/api_service.dart';
+import '../services/language_service.dart';
 import '../widgets/custom_icons.dart';
 import 'dashboard_screen.dart';
+import 'midtrans_webview_screen.dart';
 
 class LaundryOrderDraft {
   String service = 'Cuci Kering';
   bool delivery = false;
   double quantity = 1.0;
-  DateTime pickupDate = DateTime(2026, 9, 3);
+  DateTime pickupDate = DateTime.now();
   String pickupTime = '06.00 - 10.00';
   String paymentMethod = 'QRIS';
+
+  /// Diisi setelah pesanan dibuat di backend, dipakai untuk membuat tagihan
+  /// Midtrans dan mengecek status pembayaran.
+  String? orderCode;
 
   bool get isKiloService =>
       service == 'Cuci Kering' || service == 'Cuci Express';
@@ -35,12 +46,29 @@ class LaundryOrderDraft {
     return '$formatted $unit';
   }
 
-  String get quantitySummaryLabel =>
-      isKiloService ? 'Berat Total' : 'Jumlah Item';
+  String get quantitySummaryLabel => isKiloService
+      ? LanguageService.text('Berat Total', 'Total Weight')
+      : LanguageService.text('Jumlah Item', 'Item Count');
   String get priceLabel => 'Rp ${_formatCurrency(pricePerUnit)}/$unit';
   int get total => (quantity * pricePerUnit).round();
-  String get serviceDisplayName =>
-      service == 'Cuci Kering' ? '$service - Reguler' : service;
+
+  String get localizedServiceName {
+    if (!LanguageService.instance.isEnglish) return service;
+    return switch (service) {
+      'Cuci Kering' => 'Dry Wash',
+      'Cuci Express' => 'Express Wash',
+      'Cuci Selimut' => 'Blanket Wash',
+      'Cuci Bed Cover' => 'Bed Cover Wash',
+      'Cuci Boneka' => 'Plush Toy Wash',
+      'Cuci Sepatu' => 'Shoe Wash',
+      'Wenter Pakaian' => 'Fabric Dyeing',
+      _ => service,
+    };
+  }
+
+  String get serviceDisplayName => service == 'Cuci Kering'
+      ? '$localizedServiceName - ${LanguageService.text('Reguler', 'Regular')}'
+      : localizedServiceName;
 }
 
 class OrderServiceSelectionScreen extends StatefulWidget {
@@ -55,23 +83,63 @@ class OrderServiceSelectionScreen extends StatefulWidget {
 
 class _OrderServiceSelectionScreenState
     extends State<OrderServiceSelectionScreen> {
-  static const _services = [
+  List<({String name, String label, String description})> get _services => [
     (
       name: 'Cuci Kering',
-      description: 'Pakaian bersih dan kering, siap digunakan.',
+      label: LanguageService.text('Cuci Kering', 'Dry Wash'),
+      description: LanguageService.text(
+        'Pakaian bersih dan kering, siap digunakan.',
+        'Clean and dry clothes, ready to wear.',
+      ),
     ),
     (
       name: 'Cuci Express',
-      description: 'Laundry cepat untuk kebutuhan mendesak.',
+      label: LanguageService.text('Cuci Express', 'Express Wash'),
+      description: LanguageService.text(
+        'Laundry cepat untuk kebutuhan mendesak.',
+        'Fast laundry for urgent needs.',
+      ),
     ),
-    (name: 'Cuci Selimut', description: 'Selimut bersih, lembut, dan nyaman.'),
+    (
+      name: 'Cuci Selimut',
+      label: LanguageService.text('Cuci Selimut', 'Blanket Wash'),
+      description: LanguageService.text(
+        'Selimut bersih, lembut, dan nyaman.',
+        'Clean, soft, and comfortable blankets.',
+      ),
+    ),
     (
       name: 'Cuci Bed Cover',
-      description: 'Perlengkapan tidur bersih dan segar.',
+      label: LanguageService.text('Cuci Bed Cover', 'Bed Cover Wash'),
+      description: LanguageService.text(
+        'Perlengkapan tidur bersih dan segar.',
+        'Clean and fresh bedding.',
+      ),
     ),
-    (name: 'Cuci Boneka', description: 'Boneka bersih dan nyaman dipeluk.'),
-    (name: 'Cuci Sepatu', description: 'Sepatu bersih dengan perawatan tepat.'),
-    (name: 'Wenter Pakaian', description: 'Segarkan warna pakaian favoritmu.'),
+    (
+      name: 'Cuci Boneka',
+      label: LanguageService.text('Cuci Boneka', 'Plush Toy Wash'),
+      description: LanguageService.text(
+        'Boneka bersih dan nyaman dipeluk.',
+        'Clean and huggable plush toys.',
+      ),
+    ),
+    (
+      name: 'Cuci Sepatu',
+      label: LanguageService.text('Cuci Sepatu', 'Shoe Wash'),
+      description: LanguageService.text(
+        'Sepatu bersih dengan perawatan tepat.',
+        'Clean shoes with proper care.',
+      ),
+    ),
+    (
+      name: 'Wenter Pakaian',
+      label: LanguageService.text('Wenter Pakaian', 'Fabric Dyeing'),
+      description: LanguageService.text(
+        'Segarkan warna pakaian favoritmu.',
+        'Refresh the color of your favorite clothes.',
+      ),
+    ),
   ];
 
   void _continue() {
@@ -95,23 +163,32 @@ class _OrderServiceSelectionScreenState
 
   @override
   Widget build(BuildContext context) {
-    return _OrderPage(
-      title: 'Pilih Layanan',
-      bottom: _ContinueButton(label: 'Lanjut', onPressed: _continue),
-      child: Column(
-        children: [
-          for (var index = 0; index < _services.length; index++) ...[
-            _buildServiceCard(index, _services[index]),
-            if (index < _services.length - 1) const SizedBox(height: 8),
-          ],
-        ],
-      ),
+    return ListenableBuilder(
+      listenable: LanguageService.instance,
+      builder: (context, _) {
+        final services = _services;
+        return _OrderPage(
+          title: LanguageService.text('Pilih Layanan', 'Select Service'),
+          bottom: _ContinueButton(
+            label: LanguageService.text('Lanjut', 'Continue'),
+            onPressed: _continue,
+          ),
+          child: Column(
+            children: [
+              for (var index = 0; index < services.length; index++) ...[
+                _buildServiceCard(index, services[index]),
+                if (index < services.length - 1) const SizedBox(height: 8),
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 
   Widget _buildServiceCard(
     int index,
-    ({String name, String description}) service,
+    ({String name, String label, String description}) service,
   ) {
     final selected = widget.order.service == service.name;
     final foregroundColor = selected ? Colors.white : AppColors.primary;
@@ -158,7 +235,7 @@ class _OrderServiceSelectionScreenState
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      service.name,
+                      service.label,
                       style: TextStyle(
                         fontFamily: 'Poppins',
                         fontSize: 11,
@@ -209,41 +286,55 @@ class _OrderCategoryScreenState extends State<OrderCategoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return _OrderPage(
-      title: 'Pilih Kategori',
-      bottom: _ContinueButton(label: 'Lanjut', onPressed: _continue),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const _SectionTitle('Kategori'),
-          const SizedBox(height: 8),
-          Text(
-            'Layanan: ${widget.order.service}',
-            style: const TextStyle(
-              fontFamily: 'Poppins',
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: AppColors.primary,
-            ),
+    return ListenableBuilder(
+      listenable: LanguageService.instance,
+      builder: (context, _) {
+        return _OrderPage(
+          title: LanguageService.text('Pilih Kategori', 'Select Category'),
+          bottom: _ContinueButton(
+            label: LanguageService.text('Lanjut', 'Continue'),
+            onPressed: _continue,
           ),
-          const SizedBox(height: 16),
-          _SelectableCard(
-            selected: !widget.order.delivery,
-            icon: Icons.home_filled,
-            title: 'Ambil Sendiri',
-            subtitle: 'Antar & ambil langsung di outlet',
-            onTap: () => setState(() => widget.order.delivery = false),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _SectionTitle(LanguageService.text('Kategori', 'Category')),
+              const SizedBox(height: 8),
+              Text(
+                '${LanguageService.text('Layanan', 'Service')}: ${widget.order.localizedServiceName}',
+                style: const TextStyle(
+                  fontFamily: 'Poppins',
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.primary,
+                ),
+              ),
+              const SizedBox(height: 16),
+              _SelectableCard(
+                selected: !widget.order.delivery,
+                icon: Icons.home_filled,
+                title: LanguageService.text('Ambil Sendiri', 'Self Pickup'),
+                subtitle: LanguageService.text(
+                  'Antar & ambil langsung di outlet',
+                  'Drop off & pick up directly at the outlet',
+                ),
+                onTap: () => setState(() => widget.order.delivery = false),
+              ),
+              const SizedBox(height: 12),
+              _SelectableCard(
+                selected: widget.order.delivery,
+                icon: Icons.delivery_dining_rounded,
+                title: 'Delivery',
+                subtitle: LanguageService.text(
+                  'Kurir jemput & antar ke lokasimu',
+                  'Courier picks up & delivers to your location',
+                ),
+                onTap: () => setState(() => widget.order.delivery = true),
+              ),
+            ],
           ),
-          const SizedBox(height: 12),
-          _SelectableCard(
-            selected: widget.order.delivery,
-            icon: Icons.delivery_dining_rounded,
-            title: 'Delivery',
-            subtitle: 'Kurir jemput & antar ke lokasimu',
-            onTap: () => setState(() => widget.order.delivery = true),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -361,13 +452,21 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return _OrderPage(
-      title: 'Detail Pesanan',
-      bottom: _ContinueButton(label: 'Lanjut', onPressed: _continue),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const _SectionTitle('Detail Layanan'),
+    return ListenableBuilder(
+      listenable: LanguageService.instance,
+      builder: (context, _) {
+        return _OrderPage(
+          title: LanguageService.text('Detail Pesanan', 'Order Details'),
+          bottom: _ContinueButton(
+            label: LanguageService.text('Lanjut', 'Continue'),
+            onPressed: _continue,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _SectionTitle(
+                LanguageService.text('Detail Layanan', 'Service Details'),
+              ),
           const SizedBox(height: 14),
           Container(
             width: double.infinity,
@@ -402,7 +501,11 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              const Expanded(child: _SectionTitle('Jumlah')),
+              Expanded(
+                child: _SectionTitle(
+                  LanguageService.text('Jumlah', 'Quantity'),
+                ),
+              ),
               // Input angka / desimal langsung
               Container(
                 width: 72,
@@ -474,9 +577,12 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Total Harga Pembayaran',
-                      style: TextStyle(
+                    Text(
+                      LanguageService.text(
+                        'Total Harga Pembayaran',
+                        'Total Payment',
+                      ),
+                      style: const TextStyle(
                         fontFamily: 'Poppins',
                         fontSize: 11,
                         color: AppColors.textMuted,
@@ -506,7 +612,9 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
             ),
           ),
           const SizedBox(height: 32),
-          const _SectionTitle('Jadwal Pengambilan'),
+          _SectionTitle(
+            LanguageService.text('Jadwal Pengambilan', 'Pickup Schedule'),
+          ),
           const SizedBox(height: 14),
           _ScheduleTile(
             icon: Icons.calendar_month_outlined,
@@ -522,6 +630,8 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
         ],
       ),
     );
+      },
+    );
   }
 }
 
@@ -532,68 +642,87 @@ class OrderConfirmationScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _OrderPage(
-      title: 'Konfirmasi Pesanan',
-      bottom: _ContinueButton(
-        label: 'Bayar Sekarang',
-        onPressed: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => OrderPaymentScreen(order: order)),
-          );
-        },
-      ),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(16),
-        decoration: _cardDecoration(),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Ringkasan Pesanan',
-              style: TextStyle(
-                fontFamily: 'Poppins',
-                fontSize: 19,
-                fontWeight: FontWeight.w700,
-                color: AppColors.primary,
-              ),
+    return ListenableBuilder(
+      listenable: LanguageService.instance,
+      builder: (context, _) {
+        return _OrderPage(
+          title: LanguageService.text(
+            'Konfirmasi Pesanan',
+            'Order Confirmation',
+          ),
+          bottom: _ContinueButton(
+            label: LanguageService.text('Bayar Sekarang', 'Pay Now'),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => OrderPaymentScreen(order: order),
+                ),
+              );
+            },
+          ),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: _cardDecoration(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  LanguageService.text('Ringkasan Pesanan', 'Order Summary'),
+                  style: const TextStyle(
+                    fontFamily: 'Poppins',
+                    fontSize: 19,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primary,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Text(
+                  order.serviceDisplayName,
+                  style: const TextStyle(
+                    fontFamily: 'Poppins',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primary,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _SummaryRow(order.quantitySummaryLabel, order.quantityLabel),
+                _SummaryRow(
+                  LanguageService.text('Total harga', 'Total price'),
+                  'Rp ${_formatCurrency(order.total)}',
+                ),
+                _SummaryRow(
+                  LanguageService.text('Ongkir', 'Shipping'),
+                  'Free',
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  LanguageService.text('Estimasi', 'Estimated'),
+                  style: const TextStyle(
+                    fontFamily: 'Poppins',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _SummaryRow(
+                  _dateLabel(order.pickupDate),
+                  '${order.pickupTime} WIB',
+                ),
+                const SizedBox(height: 20),
+                _outlinedSummaryRow(
+                  'Total',
+                  'Rp ${_formatCurrency(order.total)}',
+                ),
+                const SizedBox(height: 18),
+                _outlinedSummaryRow(LanguageService.text('Bayar', 'Pay'), ''),
+              ],
             ),
-            const SizedBox(height: 20),
-            Text(
-              order.serviceDisplayName,
-              style: TextStyle(
-                fontFamily: 'Poppins',
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: AppColors.primary,
-              ),
-            ),
-            const SizedBox(height: 12),
-            _SummaryRow(order.quantitySummaryLabel, order.quantityLabel),
-            _SummaryRow('Total harga', 'Rp ${_formatCurrency(order.total)}'),
-            const _SummaryRow('Ongkir', 'Free'),
-            const SizedBox(height: 14),
-            const Text(
-              'Estimasi',
-              style: TextStyle(
-                fontFamily: 'Poppins',
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: AppColors.primary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            _SummaryRow(
-              _dateLabel(order.pickupDate),
-              '${order.pickupTime} WIB',
-            ),
-            const SizedBox(height: 20),
-            _outlinedSummaryRow('Total', 'Rp ${_formatCurrency(order.total)}'),
-            const SizedBox(height: 18),
-            _outlinedSummaryRow('Bayar', ''),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }
@@ -608,173 +737,520 @@ class OrderPaymentScreen extends StatefulWidget {
 }
 
 class _OrderPaymentScreenState extends State<OrderPaymentScreen> {
-  static const _wallets = ['Gopay', 'Dana', 'ShopeePay', 'OVO'];
+  bool _processing = false;
+  bool _checking = false;
+  bool _navigatedToSuccess = false;
+  String? _paymentUrl;
+  String? _customStatusMessage;
 
-  void _continue() {
-    Navigator.of(context).push(
+  String get _statusMessage =>
+      _customStatusMessage ??
+      LanguageService.text(
+        'Klik tombol di atas untuk melanjutkan ke\nhalaman pembayaran.',
+        'Tap the button above to continue to\nthe payment page.',
+      );
+
+  String get _paymentMethod => widget.order.paymentMethod.toUpperCase();
+
+  void _showError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+    );
+  }
+
+  void _goToSuccess() {
+    if (!mounted || _navigatedToSuccess) return;
+    _navigatedToSuccess = true;
+    Navigator.of(context).pushReplacement(
       MaterialPageRoute(
         builder: (_) => PaymentSuccessScreen(order: widget.order),
       ),
     );
   }
 
+  Future<String> _ensureOrder() async {
+    if (widget.order.orderCode != null) return widget.order.orderCode!;
+
+    if (!await ApiService.instance.hasSession) {
+      throw ApiException(
+        LanguageService.text(
+          'Silakan masuk terlebih dahulu untuk melakukan pembayaran.',
+          'Please sign in first to make a payment.',
+        ),
+      );
+    }
+
+    final date = widget.order.pickupDate;
+    final pickupDate =
+        '${date.year.toString().padLeft(4, '0')}-'
+        '${date.month.toString().padLeft(2, '0')}-'
+        '${date.day.toString().padLeft(2, '0')}';
+
+    final created = await ApiService.instance.createOrder({
+      'service_name': widget.order.service,
+      'delivery': widget.order.delivery,
+      'category_type': widget.order.delivery ? 'delivery' : 'pickup_outlet',
+      'quantity': widget.order.quantity,
+      'pickup_date': pickupDate,
+      'pickup_time': widget.order.pickupTime,
+      'payment_method': _paymentMethod,
+    });
+
+    final code = created['order_code'] as String?;
+    if (code == null || code.isEmpty) {
+      throw ApiException(
+        LanguageService.text(
+          'Pesanan gagal dibuat oleh backend.',
+          'Failed to create order on backend.',
+        ),
+      );
+    }
+    widget.order.orderCode = code;
+    return code;
+  }
+
+  Future<void> _continue() async {
+    if (_processing) return;
+    setState(() {
+      _processing = true;
+      _customStatusMessage = LanguageService.text(
+        'Membuat pesanan dan tagihan pembayaran...',
+        'Creating order and payment invoice...',
+      );
+    });
+
+    try {
+      final orderCode = await _ensureOrder();
+      final payment = await ApiService.instance.createPayment(
+        orderCode,
+        _paymentMethod,
+      );
+
+      final url = (payment['payment_url'] ?? payment['redirect_url']) as String?;
+      final paymentStatus = payment['payment_status'] as String?;
+
+      if (paymentStatus == 'paid') {
+        _goToSuccess();
+        return;
+      }
+      if (url == null || url.isEmpty) {
+        throw ApiException(
+          LanguageService.text(
+            'Backend tidak mengembalikan URL pembayaran Midtrans. Periksa konfigurasi MIDTRANS_SERVER_KEY.',
+            'Backend did not return a Midtrans payment URL. Check MIDTRANS_SERVER_KEY configuration.',
+          ),
+        );
+      }
+
+      _paymentUrl = url;
+      if (!mounted) return;
+      setState(
+        () => _customStatusMessage = LanguageService.text(
+          'Menyelesaikan pembayaran...',
+          'Completing payment...',
+        ),
+      );
+
+      if (kIsWeb) {
+        await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+        await _checkStatus(autoAdvance: true);
+      } else {
+        final completed = await Navigator.of(context).push<bool>(
+          MaterialPageRoute(
+            builder: (_) => MidtransWebViewScreen(url: url),
+          ),
+        );
+        if (completed == true) {
+          await _checkStatus(autoAdvance: true);
+        } else if (mounted) {
+          setState(
+            () => _customStatusMessage = LanguageService.text(
+              'Pembayaran belum dikonfirmasi. Tekan "Refresh status pembayaran" untuk mengecek.',
+              'Payment not yet confirmed. Tap "Refresh payment status" to check.',
+            ),
+          );
+        }
+      }
+    } on ApiException catch (error) {
+      _showError(error.message);
+      if (mounted) setState(() => _customStatusMessage = error.message);
+    } catch (error) {
+      _showError(
+        '${LanguageService.text('Gagal memproses pembayaran', 'Failed to process payment')}: $error',
+      );
+      if (mounted) {
+        setState(
+          () => _customStatusMessage = LanguageService.text(
+            'Gagal memproses pembayaran.',
+            'Failed to process payment.',
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _processing = false);
+    }
+  }
+
+  bool _isPaid(Map<String, dynamic> data) {
+    if (data['payment_status'] == 'paid') return true;
+    final payment = data['payment'];
+    return payment is Map && payment['status'] == 'paid';
+  }
+
+  Future<void> _checkStatus({bool autoAdvance = false}) async {
+    final orderCode = widget.order.orderCode;
+    if (orderCode == null) {
+      _showError(
+        LanguageService.text(
+          'Belum ada tagihan pembayaran.',
+          'No payment invoice yet.',
+        ),
+      );
+      return;
+    }
+    if (_checking) return;
+    setState(() {
+      _checking = true;
+      _customStatusMessage = LanguageService.text(
+        'Mengecek status pembayaran...',
+        'Checking payment status...',
+      );
+    });
+
+    try {
+      final attempts = autoAdvance ? 10 : 1;
+      for (var i = 0; i < attempts; i++) {
+        final data = await ApiService.instance.fetchPaymentStatus(orderCode);
+        if (_isPaid(data)) {
+          if (mounted) {
+            setState(
+              () => _customStatusMessage = LanguageService.text(
+                'Pembayaran berhasil.',
+                'Payment successful.',
+              ),
+            );
+          }
+          _goToSuccess();
+          return;
+        }
+        if (i < attempts - 1) {
+          await Future<void>.delayed(const Duration(seconds: 2));
+        }
+      }
+      if (mounted) {
+        setState(
+          () => _customStatusMessage = LanguageService.text(
+            'Pembayaran masih tertunda. Selesaikan pembayaran di halaman Midtrans, lalu cek lagi.',
+            'Payment is still pending. Complete payment on the Midtrans page, then check again.',
+          ),
+        );
+      }
+      _showError(
+        LanguageService.text(
+          'Status pembayaran belum lunas.',
+          'Payment is not settled yet.',
+        ),
+      );
+    } on ApiException catch (error) {
+      _showError(error.message);
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  Future<void> _openPaymentPage() async {
+    final url = _paymentUrl;
+    if (url == null || url.isEmpty) {
+      await _continue();
+      return;
+    }
+    if (kIsWeb) {
+      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      await _checkStatus(autoAdvance: true);
+      return;
+    }
+    final completed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => MidtransWebViewScreen(url: url)),
+    );
+    if (completed == true) await _checkStatus(autoAdvance: true);
+  }
+
   @override
   Widget build(BuildContext context) {
-    return _OrderPage(
-      title: 'PEMBAYARAN',
-      bottom: _ContinueButton(label: 'Lanjut', onPressed: _continue),
-      child: Column(
-        children: [
-          SizedBox(
-            width: 210,
-            child: ElevatedButton(
-              onPressed: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Status pembayaran diperbarui.'),
-                    behavior: SnackBarBehavior.floating,
-                  ),
-                );
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-              ),
-              child: const Text(
-                'Refresh status pembayaran',
-                style: TextStyle(fontFamily: 'Poppins', fontSize: 11),
-              ),
-            ),
+    return ListenableBuilder(
+      listenable: LanguageService.instance,
+      builder: (context, _) {
+        const cardColor = Color(0xFFF0F5FD);
+
+        return _OrderPage(
+          title: LanguageService.text('PEMBAYARAN', 'PAYMENT'),
+          bottom: _ContinueButton(
+            label: _processing
+                ? LanguageService.text('Memproses...', 'Processing...')
+                : LanguageService.text('Bayar Sekarang', 'Pay Now'),
+            onPressed: _processing ? null : _continue,
           ),
-          const SizedBox(height: 14),
-          GestureDetector(
-            onTap: () => setState(() => widget.order.paymentMethod = 'QRIS'),
-            child: Container(
-              width: 250,
-              height: 250,
-              decoration: BoxDecoration(
-                border: Border.all(color: AppColors.primary),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Center(
-                child: Icon(
-                  Icons.qr_code_2_rounded,
-                  size: 210,
-                  color: Colors.black,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          const Text(
-            'Scan QRIS untuk membayar',
-            style: TextStyle(
-              fontFamily: 'Poppins',
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textDark,
-            ),
-          ),
-          const SizedBox(height: 10),
-          OutlinedButton.icon(
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('QR pembayaran akan tersedia saat checkout.'),
-                  behavior: SnackBarBehavior.floating,
-                ),
-              );
-            },
-            icon: const Icon(Icons.download_rounded),
-            label: const Text('Unduh QR Code'),
-          ),
-          const SizedBox(height: 16),
-          const Row(
+          child: Column(
             children: [
-              Expanded(child: Divider()),
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: 8),
+              ElevatedButton(
+                onPressed: _checking ? null : () => _checkStatus(),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 11,
+                  ),
+                  shape: const StadiumBorder(),
+                ),
                 child: Text(
-                  'atau',
-                  style: TextStyle(
+                  _checking
+                      ? LanguageService.text('Mengecek...', 'Checking...')
+                      : LanguageService.text(
+                          'Refresh status pembayaran',
+                          'Refresh payment status',
+                        ),
+                  style: const TextStyle(
                     fontFamily: 'Poppins',
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ),
-              Expanded(child: Divider()),
-            ],
-          ),
-          const SizedBox(height: 12),
-          const Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              'E-Wallet',
-              style: TextStyle(
-                fontFamily: 'Poppins',
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: AppColors.textDark,
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: _wallets.map((wallet) {
-              final selected = widget.order.paymentMethod == wallet;
-              return GestureDetector(
-                onTap: () =>
-                    setState(() => widget.order.paymentMethod = wallet),
+              const SizedBox(height: 36),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(22, 36, 22, 28),
+                decoration: BoxDecoration(
+                  color: cardColor,
+                  borderRadius: BorderRadius.circular(20),
+                ),
                 child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(
-                      width: 68,
-                      height: 65,
-                      decoration: BoxDecoration(
-                        color: selected
-                            ? const Color(0xFFE9EAFE)
-                            : Colors.white,
-                        border: Border.all(
-                          color: selected
-                              ? AppColors.primary
-                              : AppColors.inputBorder,
-                        ),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      alignment: Alignment.center,
-                      child: Icon(
-                        wallet == 'Gopay'
-                            ? Icons.account_balance_wallet_rounded
-                            : wallet == 'Dana'
-                            ? Icons.account_balance_rounded
-                            : wallet == 'OVO'
-                            ? Icons.circle_outlined
-                            : Icons.wallet_rounded,
-                        color: AppColors.primary,
-                        size: 30,
-                      ),
+                    const _OfficialPaymentIllustration(
+                      backgroundColor: cardColor,
                     ),
-                    const SizedBox(height: 5),
+                    const SizedBox(height: 24),
                     Text(
-                      wallet,
+                      LanguageService.text(
+                        'Selesaikan Pembayaran\ndi Halaman Resmi',
+                        'Complete Payment\non Official Page',
+                      ),
+                      textAlign: TextAlign.center,
                       style: const TextStyle(
                         fontFamily: 'Poppins',
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.primary,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w700,
+                        height: 1.3,
+                        color: Color(0xFF121C33),
                       ),
+                    ),
+                    const SizedBox(height: 20),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 50,
+                      child: OutlinedButton(
+                        onPressed: _processing ? null : _openPaymentPage,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFF121C33),
+                          backgroundColor: Colors.white.withValues(alpha: 0.4),
+                          side: const BorderSide(
+                            color: Color(0xFFBAC4D6),
+                            width: 1.1,
+                          ),
+                          shape: const StadiumBorder(),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.open_in_new_rounded,
+                              size: 19,
+                              color: Color(0xFF121C33),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              LanguageService.text(
+                                'Buka Halaman Pembayaran',
+                                'Open Payment Page',
+                              ),
+                              style: const TextStyle(
+                                fontFamily: 'Poppins',
+                                fontSize: 14,
+                                fontWeight: FontWeight.w500,
+                                color: Color(0xFF121C33),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Text(
+                      _statusMessage,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontFamily: 'Poppins',
+                        fontSize: 12.5,
+                        height: 1.45,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 26),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.lock_outline_rounded,
+                          size: 14,
+                          color: AppColors.textMuted,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          LanguageService.text(
+                            'Pembayaran Aman & Terenkripsi',
+                            'Secure & Encrypted Payment',
+                          ),
+                          style: const TextStyle(
+                            fontFamily: 'Poppins',
+                            fontSize: 11.5,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              );
-            }).toList(),
+              ),
+            ],
           ),
-        ],
+        );
+      },
+    );
+  }
+}
+
+class _OfficialPaymentIllustration extends StatelessWidget {
+  const _OfficialPaymentIllustration({required this.backgroundColor});
+
+  final Color backgroundColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 104,
+      height: 92,
+      child: CustomPaint(
+        painter: _OfficialPaymentPainter(backgroundColor: backgroundColor),
       ),
     );
   }
+}
+
+class _OfficialPaymentPainter extends CustomPainter {
+  const _OfficialPaymentPainter({required this.backgroundColor});
+
+  final Color backgroundColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const strokeColor = Color(0xFF152242);
+    final strokePaint = Paint()
+      ..color = strokeColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final fillDotPaint = Paint()
+      ..color = strokeColor
+      ..style = PaintingStyle.fill;
+
+    // Outer browser window
+    final browserRect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(4, 4, size.width - 18, size.height - 16),
+      const Radius.circular(6),
+    );
+    canvas.drawRRect(browserRect, strokePaint);
+
+    // Top browser bar divider
+    final barY = 17.0;
+    canvas.drawLine(
+      Offset(4, barY),
+      Offset(4 + size.width - 18, barY),
+      strokePaint,
+    );
+
+    // Three window dots
+    for (var i = 0; i < 3; i++) {
+      canvas.drawCircle(
+        Offset(12.5 + i * 6.5, 10.5),
+        1.5,
+        fillDotPaint,
+      );
+    }
+
+    // Shield inside the browser window
+    final cx = 4 + (size.width - 18) / 2;
+    const shieldTop = 27.0;
+    const shieldW = 30.0;
+    const shieldH = 34.0;
+    final shieldPath = Path()
+      ..moveTo(cx, shieldTop)
+      ..lineTo(cx + shieldW / 2, shieldTop + 5)
+      ..lineTo(cx + shieldW / 2, shieldTop + shieldH * 0.48)
+      ..quadraticBezierTo(
+        cx + shieldW / 2,
+        shieldTop + shieldH * 0.82,
+        cx,
+        shieldTop + shieldH,
+      )
+      ..quadraticBezierTo(
+        cx - shieldW / 2,
+        shieldTop + shieldH * 0.82,
+        cx - shieldW / 2,
+        shieldTop + shieldH * 0.48,
+      )
+      ..lineTo(cx - shieldW / 2, shieldTop + 5)
+      ..close();
+    canvas.drawPath(shieldPath, strokePaint);
+
+    // Overlapping external-link badge on bottom-right corner
+    final badgeRect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(size.width - 36, size.height - 36, 32, 32),
+      const Radius.circular(6),
+    );
+    final maskPaint = Paint()
+      ..color = backgroundColor
+      ..style = PaintingStyle.fill;
+    canvas.drawRRect(badgeRect.inflate(3), maskPaint);
+    canvas.drawRRect(badgeRect, strokePaint);
+
+    // Diagonal arrow inside external-link badge
+    final arrowLeft = size.width - 25;
+    final arrowBottom = size.height - 15;
+    final arrowRight = size.width - 13;
+    final arrowTop = size.height - 27;
+    canvas.drawLine(
+      Offset(arrowLeft, arrowBottom),
+      Offset(arrowRight, arrowTop),
+      strokePaint,
+    );
+    final arrowHead = Path()
+      ..moveTo(arrowRight - 9, arrowTop)
+      ..lineTo(arrowRight, arrowTop)
+      ..lineTo(arrowRight, arrowTop + 9);
+    canvas.drawPath(arrowHead, strokePaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _OfficialPaymentPainter oldDelegate) =>
+      oldDelegate.backgroundColor != backgroundColor;
 }
 
 class PaymentSuccessScreen extends StatelessWidget {
@@ -784,49 +1260,57 @@ class PaymentSuccessScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _OrderPage(
-      title: 'PEMBAYARAN',
-      bottom: _ContinueButton(
-        label: 'Check Pesanan',
-        onPressed: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => PaidOrderSummaryScreen(order: order),
-            ),
-          );
-        },
-      ),
-      child: Center(
-        child: Container(
-          width: double.infinity,
-          constraints: const BoxConstraints(minHeight: 245),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 34),
-          decoration: _cardDecoration(),
-          child: const Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                Icons.check_circle_outline_rounded,
-                size: 78,
-                color: Color(0xFF00C853),
-              ),
-              SizedBox(height: 32),
-              Text(
-                'Pembayaran berhasil\ndan selesai. Terimakasih',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: 'Poppins',
-                  fontSize: 18,
-                  height: 1.3,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textDark,
-                  letterSpacing: 0.6,
+    return ListenableBuilder(
+      listenable: LanguageService.instance,
+      builder: (context, _) {
+        return _OrderPage(
+          title: LanguageService.text('PEMBAYARAN', 'PAYMENT'),
+          bottom: _ContinueButton(
+            label: LanguageService.text('Check Pesanan', 'Check Order'),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => PaidOrderSummaryScreen(order: order),
                 ),
-              ),
-            ],
+              );
+            },
           ),
-        ),
-      ),
+          child: Center(
+            child: Container(
+              width: double.infinity,
+              constraints: const BoxConstraints(minHeight: 245),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 34),
+              decoration: _cardDecoration(),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(
+                    Icons.check_circle_outline_rounded,
+                    size: 78,
+                    color: Color(0xFF00C853),
+                  ),
+                  const SizedBox(height: 32),
+                  Text(
+                    LanguageService.text(
+                      'Pembayaran berhasil\ndan selesai. Terimakasih',
+                      'Payment successful\nand completed. Thank you',
+                    ),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontFamily: 'Poppins',
+                      fontSize: 18,
+                      height: 1.3,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textDark,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -838,67 +1322,81 @@ class PaidOrderSummaryScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _OrderPage(
-      title: 'Detail Pesanan',
-      bottom: _ContinueButton(
-        label: 'Beranda',
-        onPressed: () {
-          Navigator.of(context).pushAndRemoveUntil(
-            MaterialPageRoute(builder: (_) => const DashboardScreen()),
-            (route) => false,
-          );
-        },
-      ),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(16),
-        decoration: _cardDecoration(),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Ringkasan Pesanan',
-              style: TextStyle(
-                fontFamily: 'Poppins',
-                fontSize: 19,
-                fontWeight: FontWeight.w700,
-                color: AppColors.primary,
-              ),
+    return ListenableBuilder(
+      listenable: LanguageService.instance,
+      builder: (context, _) {
+        return _OrderPage(
+          title: LanguageService.text('Detail Pesanan', 'Order Details'),
+          bottom: _ContinueButton(
+            label: LanguageService.text('Beranda', 'Home'),
+            onPressed: () {
+              Navigator.of(context).pushAndRemoveUntil(
+                MaterialPageRoute(builder: (_) => const DashboardScreen()),
+                (route) => false,
+              );
+            },
+          ),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: _cardDecoration(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  LanguageService.text('Ringkasan Pesanan', 'Order Summary'),
+                  style: const TextStyle(
+                    fontFamily: 'Poppins',
+                    fontSize: 19,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primary,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Text(
+                  order.serviceDisplayName,
+                  style: const TextStyle(
+                    fontFamily: 'Poppins',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primary,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _SummaryRow(order.quantitySummaryLabel, order.quantityLabel),
+                _SummaryRow(
+                  LanguageService.text('Total harga', 'Total price'),
+                  'Rp ${_formatCurrency(order.total)}',
+                ),
+                _SummaryRow(
+                  LanguageService.text('Ongkir', 'Shipping'),
+                  'Free',
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  LanguageService.text('Estimasi', 'Estimated'),
+                  style: const TextStyle(
+                    fontFamily: 'Poppins',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _SummaryRow(
+                  _dateLabel(order.pickupDate),
+                  '${order.pickupTime} WIB',
+                ),
+                const SizedBox(height: 18),
+                _outlinedSummaryRow(
+                  LanguageService.text('Sedang di proses', 'In progress'),
+                  '',
+                ),
+              ],
             ),
-            const SizedBox(height: 20),
-            Text(
-              order.serviceDisplayName,
-              style: TextStyle(
-                fontFamily: 'Poppins',
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: AppColors.primary,
-              ),
-            ),
-            const SizedBox(height: 12),
-            _SummaryRow(order.quantitySummaryLabel, order.quantityLabel),
-            _SummaryRow('Total harga', 'Rp ${_formatCurrency(order.total)}'),
-            const _SummaryRow('Ongkir', 'Free'),
-            const SizedBox(height: 14),
-            const Text(
-              'Estimasi',
-              style: TextStyle(
-                fontFamily: 'Poppins',
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: AppColors.primary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            _SummaryRow(
-              _dateLabel(order.pickupDate),
-              '${order.pickupTime} WIB',
-            ),
-            const SizedBox(height: 18),
-            _outlinedSummaryRow('Sedang di proses', ''),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }
@@ -1085,7 +1583,7 @@ class _ContinueButton extends StatelessWidget {
   const _ContinueButton({required this.label, required this.onPressed});
 
   final String label;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -1290,7 +1788,7 @@ BoxDecoration _cardDecoration() {
 }
 
 String _dateLabel(DateTime date) {
-  const months = [
+  const monthsId = [
     'Januari',
     'Februari',
     'Maret',
@@ -1304,6 +1802,21 @@ String _dateLabel(DateTime date) {
     'November',
     'Desember',
   ];
+  const monthsEn = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+  final months = LanguageService.instance.isEnglish ? monthsEn : monthsId;
   return '${date.day} ${months[date.month - 1]} ${date.year}';
 }
 

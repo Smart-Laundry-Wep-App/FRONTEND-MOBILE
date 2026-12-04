@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../constants/colors.dart';
 import '../services/api_config.dart';
+import '../services/language_service.dart';
 
 class ServerConfigDialog {
   static Future<void> show(BuildContext context) async {
@@ -11,12 +12,15 @@ class ServerConfigDialog {
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(
-          children: const [
-            Icon(Icons.dns_rounded, color: AppColors.primary),
-            SizedBox(width: 8),
+          children: [
+            const Icon(Icons.dns_rounded, color: AppColors.primary),
+            const SizedBox(width: 8),
             Text(
-              'Konfigurasi Backend',
-              style: TextStyle(
+              LanguageService.text(
+                'Konfigurasi Backend',
+                'Backend Configuration',
+              ),
+              style: const TextStyle(
                 fontFamily: 'Poppins',
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
@@ -28,9 +32,12 @@ class ServerConfigDialog {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Alamat URL Backend API:',
-              style: TextStyle(fontFamily: 'Poppins', fontSize: 12, color: AppColors.textMuted),
+            Text(
+              LanguageService.text(
+                'Alamat URL Backend API:',
+                'Backend API URL Address:',
+              ),
+              style: const TextStyle(fontFamily: 'Poppins', fontSize: 12, color: AppColors.textMuted),
             ),
             const SizedBox(height: 8),
             TextField(
@@ -59,7 +66,10 @@ class ServerConfigDialog {
               await ApiConfig.resetBaseUrl();
               if (ctx.mounted) Navigator.pop(ctx);
             },
-            child: const Text('Reset Default', style: TextStyle(color: Colors.grey)),
+            child: Text(
+              LanguageService.text('Reset Default', 'Reset Default'),
+              style: const TextStyle(color: Colors.grey),
+            ),
           ),
           ElevatedButton(
             onPressed: () async {
@@ -72,7 +82,7 @@ class ServerConfigDialog {
               backgroundColor: AppColors.primary,
               foregroundColor: Colors.white,
             ),
-            child: const Text('Simpan'),
+            child: Text(LanguageService.tr('common_save')),
           ),
         ],
       ),

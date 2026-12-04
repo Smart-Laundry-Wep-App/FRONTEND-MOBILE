@@ -38,10 +38,8 @@ class LanguageService extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_prefKey, language);
 
-      // Sync ke backend jika user sedang login
-      if (AuthService.instance.isLoggedIn) {
-        await AuthService.instance.updateProfile(language: language);
-      }
+      // Note: language preference is stored locally only;
+      // updateProfile does not accept a language parameter.
     } catch (_) {}
   }
 
@@ -49,6 +47,9 @@ class LanguageService extends ChangeNotifier {
   String t(String id, String en) {
     return isEnglish ? en : id;
   }
+
+  /// Shorthand statis untuk teks bilingual inline
+  static String text(String id, String en) => instance.t(id, en);
 
   /// Dictionary kata kunci umum
   static String tr(String key) {

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../constants/colors.dart';
 import '../services/api_service.dart';
+import '../services/language_service.dart';
 import '../widgets/custom_icons.dart';
 import 'dashboard_screen.dart';
 import 'pesan_laundry_screen.dart';
@@ -42,37 +43,59 @@ class _PromoScreenState extends State<PromoScreen>
   late final AnimationController _shakeController;
   late final Animation<double> _shakeAnimation;
 
-  List<PromoItemData> _otherPromos = const [
+  List<PromoItemData> get _localizedDefaultPromos => [
     PromoItemData(
       code: 'MERDEKA',
-      icon: Icon(
+      icon: const Icon(
         Icons.confirmation_number_outlined,
         color: AppColors.primary,
         size: 22,
       ),
-      title: 'Promo Kemerdekaan Indonesia.',
-      promoTitle: 'Dirgahayu Indonesia',
-      validity: '17-18 Agustus',
+      title: LanguageService.text(
+        'Promo Kemerdekaan Indonesia.',
+        'Indonesia Independence Promo.',
+      ),
+      promoTitle: LanguageService.text(
+        'Dirgahayu Indonesia',
+        'Independence Day Special',
+      ),
+      validity: LanguageService.text('17-18 Agustus', 'Aug 17-18'),
     ),
     PromoItemData(
       code: 'FREEONGKIR',
-      icon: Icon(
+      icon: const Icon(
         Icons.local_shipping_outlined,
         color: AppColors.primary,
         size: 22,
       ),
-      title: 'Gratis Ongkir Untuk Lokasi Tertentu.',
-      promoTitle: 'Gratis Ongkir',
-      validity: 'Syarat & Ketentuan Berlaku',
+      title: LanguageService.text(
+        'Gratis Ongkir Untuk Lokasi Tertentu.',
+        'Free Delivery for Selected Areas.',
+      ),
+      promoTitle: LanguageService.text('Gratis Ongkir', 'Free Delivery'),
+      validity: LanguageService.text(
+        'Syarat & Ketentuan Berlaku',
+        'Terms & Conditions Apply',
+      ),
     ),
     PromoItemData(
       code: 'DISKON15',
-      icon: Icon(Icons.percent_rounded, color: AppColors.primary, size: 22),
-      title: 'Potongan 15% S&K Berlaku.',
-      promoTitle: 'Diskon 15%',
-      validity: 'Syarat & Ketentuan Berlaku',
+      icon: const Icon(Icons.percent_rounded, color: AppColors.primary, size: 22),
+      title: LanguageService.text(
+        'Potongan 15% S&K Berlaku.',
+        '15% Discount T&C Apply.',
+      ),
+      promoTitle: LanguageService.text('Diskon 15%', '15% Off'),
+      validity: LanguageService.text(
+        'Syarat & Ketentuan Berlaku',
+        'Terms & Conditions Apply',
+      ),
     ),
   ];
+
+  List<PromoItemData>? _apiPromos;
+  List<PromoItemData> get _otherPromos =>
+      _apiPromos ?? _localizedDefaultPromos;
 
   @override
   void initState() {
@@ -109,7 +132,7 @@ class _PromoScreenState extends State<PromoScreen>
       ];
       setState(() {
         _appliedPromoCode = appliedCode;
-        _otherPromos = rows.take(3).whereType<Map>().toList().asMap().entries.map(
+        _apiPromos = rows.take(3).whereType<Map>().toList().asMap().entries.map(
           (entry) {
             final promo = entry.value;
             return PromoItemData(
@@ -177,7 +200,10 @@ class _PromoScreenState extends State<PromoScreen>
     final claimed = await showGeneralDialog<bool>(
       context: context,
       barrierDismissible: true,
-      barrierLabel: 'Tutup detail promo',
+      barrierLabel: LanguageService.text(
+        'Tutup detail promo',
+        'Close promo details',
+      ),
       barrierColor: const Color(0xB31C2438),
       transitionDuration: const Duration(milliseconds: 220),
       pageBuilder: (dialogContext, animation, secondaryAnimation) {
@@ -239,9 +265,12 @@ class _PromoScreenState extends State<PromoScreen>
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
-                                'Berlaku S/D',
-                                style: TextStyle(
+                              Text(
+                                LanguageService.text(
+                                  'Berlaku S/D',
+                                  'Valid Until',
+                                ),
+                                style: const TextStyle(
                                   fontFamily: 'Poppins',
                                   fontSize: 9,
                                   color: AppColors.textMuted,
@@ -259,7 +288,10 @@ class _PromoScreenState extends State<PromoScreen>
                             ],
                           ),
                           _PromoDialogButton(
-                            label: 'Klaim Promo',
+                            label: LanguageService.text(
+                              'Klaim Promo',
+                              'Claim Promo',
+                            ),
                             onPressed: () =>
                                 Navigator.of(dialogContext).pop(true),
                           ),
@@ -304,7 +336,12 @@ class _PromoScreenState extends State<PromoScreen>
       await ApiService.instance.setAppliedPromoCode(null);
       if (!mounted) return;
       setState(() => _appliedPromoCode = null);
-      _showFeedback('Kode promo dibatalkan.');
+      _showFeedback(
+        LanguageService.text(
+          'Kode promo dibatalkan.',
+          'Promo code removed.',
+        ),
+      );
     } on ApiException catch (error) {
       if (mounted) _showFeedback(error.message);
     }
@@ -316,7 +353,10 @@ class _PromoScreenState extends State<PromoScreen>
     final code = _voucherController.text.trim();
     if (code.isEmpty) {
       setState(() {
-        _voucherError = 'Silahkan masukkan kode promo terlebih dahulu.';
+        _voucherError = LanguageService.text(
+          'Silahkan masukkan kode promo terlebih dahulu.',
+          'Please enter a promo code first.',
+        );
       });
       _shakeController.forward(from: 0.0);
       _showFeedback(_voucherError!);
@@ -340,7 +380,12 @@ class _PromoScreenState extends State<PromoScreen>
           _voucherError = null;
         });
         _voucherController.clear();
-        _showFeedback('Kode promo "$code" berhasil digunakan!');
+        _showFeedback(
+          LanguageService.text(
+            'Kode promo "$code" berhasil digunakan!',
+            'Promo code "$code" applied!',
+          ),
+        );
       }
     } on ApiException catch (error) {
       if (mounted) {
@@ -359,7 +404,10 @@ class _PromoScreenState extends State<PromoScreen>
     return showGeneralDialog<bool>(
       context: context,
       barrierDismissible: true,
-      barrierLabel: 'Tutup konfirmasi promo',
+      barrierLabel: LanguageService.text(
+        'Tutup konfirmasi promo',
+        'Close promo confirmation',
+      ),
       barrierColor: const Color(0xB31C2438),
       transitionDuration: const Duration(milliseconds: 280),
       pageBuilder: (dialogContext, animation, secondaryAnimation) {
@@ -392,8 +440,11 @@ class _PromoScreenState extends State<PromoScreen>
                       color: Color(0xFF00E055),
                     ),
                     const SizedBox(height: 14),
-                    const Text(
-                      'Kode Promo\nbenar',
+                    Text(
+                      LanguageService.text(
+                        'Kode Promo\nbenar',
+                        'Valid Promo\nCode',
+                      ),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontFamily: 'Poppins',
@@ -419,9 +470,12 @@ class _PromoScreenState extends State<PromoScreen>
                           ),
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
-                        child: const Text(
-                          'Pakai Promo',
-                          style: TextStyle(
+                        child: Text(
+                          LanguageService.text(
+                            'Pakai Promo',
+                            'Use Promo',
+                          ),
+                          style: const TextStyle(
                             fontFamily: 'Poppins',
                             fontSize: 12.5,
                             fontWeight: FontWeight.w700,
@@ -456,7 +510,10 @@ class _PromoScreenState extends State<PromoScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return ListenableBuilder(
+      listenable: LanguageService.instance,
+      builder: (context, _) {
+        return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: Column(
@@ -472,9 +529,9 @@ class _PromoScreenState extends State<PromoScreen>
                   CircleBackButton(onTap: _onKembali),
                   Expanded(
                     child: Center(
-                      child: const Text(
-                        'Promo',
-                        style: TextStyle(
+                      child: Text(
+                        LanguageService.tr('nav_promo'),
+                        style: const TextStyle(
                           fontFamily: 'Poppins',
                           fontSize: 20,
                           fontWeight: FontWeight.w800,
@@ -531,9 +588,12 @@ class _PromoScreenState extends State<PromoScreen>
                               color: AppColors.primary,
                               borderRadius: BorderRadius.circular(20),
                             ),
-                            child: const Text(
-                              'Promo Maba',
-                              style: TextStyle(
+                            child: Text(
+                              LanguageService.text(
+                                'Promo Maba',
+                                'New Student Promo',
+                              ),
+                              style: const TextStyle(
                                 fontFamily: 'Poppins',
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
@@ -544,9 +604,9 @@ class _PromoScreenState extends State<PromoScreen>
                           const SizedBox(height: 10),
 
                           // Discount Title
-                          const Text(
-                            'Diskon 20%',
-                            style: TextStyle(
+                          Text(
+                            LanguageService.text('Diskon 20%', '20% Discount'),
+                            style: const TextStyle(
                               fontFamily: 'Poppins',
                               fontSize: 24,
                               fontWeight: FontWeight.w800,
@@ -557,9 +617,12 @@ class _PromoScreenState extends State<PromoScreen>
                           const SizedBox(height: 2),
 
                           // Target Audience
-                          const Text(
-                            'Untuk Mahasiswa Baru',
-                            style: TextStyle(
+                          Text(
+                            LanguageService.text(
+                              'Untuk Mahasiswa Baru',
+                              'For New Students',
+                            ),
+                            style: const TextStyle(
                               fontFamily: 'Poppins',
                               fontSize: 13,
                               fontWeight: FontWeight.w500,
@@ -575,10 +638,13 @@ class _PromoScreenState extends State<PromoScreen>
                             children: [
                               Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
-                                children: const [
+                                children: [
                                   Text(
-                                    'Berlaku S/D',
-                                    style: TextStyle(
+                                    LanguageService.text(
+                                      'Berlaku S/D',
+                                      'Valid Until',
+                                    ),
+                                    style: const TextStyle(
                                       fontFamily: 'Poppins',
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.w400,
@@ -586,8 +652,11 @@ class _PromoScreenState extends State<PromoScreen>
                                     ),
                                   ),
                                   Text(
-                                    '1-31 Agustus',
-                                    style: TextStyle(
+                                    LanguageService.text(
+                                      '1-31 Agustus',
+                                      'Aug 1-31',
+                                    ),
+                                    style: const TextStyle(
                                       fontFamily: 'Poppins',
                                       fontSize: 12,
                                       fontWeight: FontWeight.w700,
@@ -599,9 +668,18 @@ class _PromoScreenState extends State<PromoScreen>
                               ElevatedButton(
                                 onPressed: () => _showPromoDetails(
                                   code: 'MABA20',
-                                  badge: 'Promo Maba',
-                                  title: 'Diskon 20%',
-                                  validity: '1-31 Agustus',
+                                  badge: LanguageService.text(
+                                    'Promo Maba',
+                                    'New Student Promo',
+                                  ),
+                                  title: LanguageService.text(
+                                    'Diskon 20%',
+                                    '20% Discount',
+                                  ),
+                                  validity: LanguageService.text(
+                                    '1-31 Agustus',
+                                    'Aug 1-31',
+                                  ),
                                 ),
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: AppColors.primary,
@@ -616,9 +694,12 @@ class _PromoScreenState extends State<PromoScreen>
                                   ),
                                   minimumSize: const Size(0, 34),
                                 ),
-                                child: const Text(
-                                  'Klaim Promo',
-                                  style: TextStyle(
+                                child: Text(
+                                  LanguageService.text(
+                                    'Klaim Promo',
+                                    'Claim Promo',
+                                  ),
+                                  style: const TextStyle(
                                     fontFamily: 'Poppins',
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w700,
@@ -715,10 +796,12 @@ class _PromoScreenState extends State<PromoScreen>
                                       fontSize: 11.5,
                                       color: AppColors.textDark,
                                     ),
-                                    decoration: const InputDecoration(
-                                      hintText:
-                                          'Punya kode menarik? Masukan.....',
-                                      hintStyle: TextStyle(
+                                    decoration: InputDecoration(
+                                      hintText: LanguageService.text(
+                                        'Punya kode menarik? Masukan.....',
+                                        'Have a promo code? Enter here.....',
+                                      ),
+                                      hintStyle: const TextStyle(
                                         fontFamily: 'Poppins',
                                         fontSize: 11,
                                         color: AppColors.textHint,
@@ -777,9 +860,9 @@ class _PromoScreenState extends State<PromoScreen>
                                             minimumSize:
                                                 const Size(0, 32),
                                           ),
-                                          child: const Text(
-                                            'Kirim',
-                                            style: TextStyle(
+                                          child: Text(
+                                            LanguageService.text('Kirim', 'Apply'),
+                                            style: const TextStyle(
                                               fontFamily: 'Poppins',
                                               fontSize: 11.5,
                                               fontWeight:
@@ -844,7 +927,10 @@ class _PromoScreenState extends State<PromoScreen>
                             ),
                             const SizedBox(width: 6),
                             Text(
-                              'Kode "$_appliedPromoCode" aktif',
+                              LanguageService.text(
+                                'Kode "$_appliedPromoCode" aktif',
+                                'Code "$_appliedPromoCode" active',
+                              ),
                               style: const TextStyle(
                                 fontFamily: 'Poppins',
                                 fontSize: 11,
@@ -870,10 +956,10 @@ class _PromoScreenState extends State<PromoScreen>
                     // Section: Promo Lainnya
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: const [
+                      children: [
                         Text(
-                          'Promo Lainnya',
-                          style: TextStyle(
+                          LanguageService.text('Promo Lainnya', 'Other Promos'),
+                          style: const TextStyle(
                             fontFamily: 'Poppins',
                             fontSize: 16,
                             fontWeight: FontWeight.w800,
@@ -881,8 +967,11 @@ class _PromoScreenState extends State<PromoScreen>
                           ),
                         ),
                         Text(
-                          '3 Tersedia',
-                          style: TextStyle(
+                          LanguageService.text(
+                            '${_otherPromos.length} Tersedia',
+                            '${_otherPromos.length} Available',
+                          ),
+                          style: const TextStyle(
                             fontFamily: 'Poppins',
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
@@ -936,8 +1025,14 @@ class _PromoScreenState extends State<PromoScreen>
                                 onPressed: () => _showPromoDetails(
                                   code: promo.code,
                                   badge: promo.title.startsWith('Promo')
-                                      ? 'Promo Kemerdekaan'
-                                      : 'Promo Spesial',
+                                      ? LanguageService.text(
+                                          'Promo Kemerdekaan',
+                                          'Independence Promo',
+                                        )
+                                      : LanguageService.text(
+                                          'Promo Spesial',
+                                          'Special Promo',
+                                        ),
                                   title: promo.promoTitle,
                                   validity: promo.validity,
                                 ),
@@ -992,9 +1087,12 @@ class _PromoScreenState extends State<PromoScreen>
                   ),
                   minimumSize: const Size(double.infinity, 48),
                 ),
-                child: const Text(
-                  '+ Pesan Laundry Sekarang',
-                  style: TextStyle(
+                child: Text(
+                  LanguageService.text(
+                    '+ Pesan Laundry Sekarang',
+                    '+ Order Laundry Now',
+                  ),
+                  style: const TextStyle(
                     fontFamily: 'Poppins',
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
@@ -1005,6 +1103,8 @@ class _PromoScreenState extends State<PromoScreen>
           ],
         ),
       ),
+    );
+      },
     );
   }
 }

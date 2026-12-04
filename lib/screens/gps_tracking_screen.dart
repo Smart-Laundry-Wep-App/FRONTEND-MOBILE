@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart';
 import '../constants/colors.dart';
 import '../services/api_config.dart';
 import '../services/auth_service.dart';
+import '../services/language_service.dart';
 
 class GpsTrackingScreen extends StatefulWidget {
   final String orderCode;
@@ -125,7 +126,17 @@ class _GpsTrackingScreenState extends State<GpsTrackingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return ListenableBuilder(
+      listenable: LanguageService.instance,
+      builder: (context, _) {
+        final displayStatus = _statusText == 'Sedang dalam perjalanan'
+            ? LanguageService.text('Sedang dalam perjalanan', 'On the way')
+            : _statusText;
+        final displayEta = _estimatedTime == '15 Menit lagi'
+            ? LanguageService.text('15 Menit lagi', 'In 15 minutes')
+            : _estimatedTime;
+
+        return Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
         child: SingleChildScrollView(
@@ -174,7 +185,10 @@ class _GpsTrackingScreenState extends State<GpsTrackingScreen> {
                             ),
                           )
                         : const Icon(Icons.refresh_rounded, color: AppColors.primary),
-                    tooltip: 'Muat ulang status',
+                    tooltip: LanguageService.text(
+                      'Muat ulang status',
+                      'Refresh status',
+                    ),
                   ),
                 ],
               ),
@@ -199,7 +213,7 @@ class _GpsTrackingScreenState extends State<GpsTrackingScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Pesanan $_orderCode',
+                      '${LanguageService.text('Pesanan', 'Order')} $_orderCode',
                       style: const TextStyle(
                         fontFamily: 'Poppins',
                         fontSize: 20,
@@ -218,7 +232,7 @@ class _GpsTrackingScreenState extends State<GpsTrackingScreen> {
                         const SizedBox(width: 7),
                         Expanded(
                           child: Text(
-                            _statusText,
+                            displayStatus,
                             style: const TextStyle(
                               fontFamily: 'Poppins',
                               fontSize: 14,
@@ -231,7 +245,7 @@ class _GpsTrackingScreenState extends State<GpsTrackingScreen> {
                     ),
                     const SizedBox(height: 13),
                     Text(
-                      'Estimasi tiba\n$_estimatedTime',
+                      '${LanguageService.text('Estimasi tiba', 'Estimated arrival')}\n$displayEta',
                       style: const TextStyle(
                         fontFamily: 'Poppins',
                         fontSize: 13,
@@ -290,13 +304,18 @@ class _GpsTrackingScreenState extends State<GpsTrackingScreen> {
                           ),
                           IconButton(
                             onPressed: () {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text('Menghubungi $_driverName ($_driverPhone)...'),
-                                  backgroundColor: AppColors.primary,
-                                  duration: const Duration(seconds: 2),
-                                ),
-                              );
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      LanguageService.text(
+                                        'Menghubungi $_driverName ($_driverPhone)...',
+                                        'Calling $_driverName ($_driverPhone)...',
+                                      ),
+                                    ),
+                                    backgroundColor: AppColors.primary,
+                                    duration: const Duration(seconds: 2),
+                                  ),
+                                );
                             },
                             visualDensity: VisualDensity.compact,
                             icon: const Icon(
@@ -398,17 +417,31 @@ class _GpsTrackingScreenState extends State<GpsTrackingScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  _buildLegendItem(Icons.storefront_rounded, const Color(0xFF00A9D8), 'Outlet SCA'),
+                  _buildLegendItem(
+                    Icons.storefront_rounded,
+                    const Color(0xFF00A9D8),
+                    LanguageService.text('Outlet SCA', 'SCA Outlet'),
+                  ),
                   const SizedBox(width: 14),
-                  _buildLegendItem(Icons.delivery_dining_rounded, const Color(0xFF0074C8), 'Kurir'),
+                  _buildLegendItem(
+                    Icons.delivery_dining_rounded,
+                    const Color(0xFF0074C8),
+                    LanguageService.text('Kurir', 'Courier'),
+                  ),
                   const SizedBox(width: 14),
-                  _buildLegendItem(Icons.home_rounded, const Color(0xFF063A75), 'Tujuan Anda'),
+                  _buildLegendItem(
+                    Icons.home_rounded,
+                    const Color(0xFF063A75),
+                    LanguageService.text('Tujuan Anda', 'Your Destination'),
+                  ),
                 ],
               ),
             ],
           ),
         ),
       ),
+    );
+      },
     );
   }
 

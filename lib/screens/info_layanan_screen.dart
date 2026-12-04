@@ -29,41 +29,62 @@ class InfoLayananScreen extends StatefulWidget {
 }
 
 class _InfoLayananScreenState extends State<InfoLayananScreen> {
-  final List<ServiceItemData> _services = const [
+  List<ServiceItemData> get _services => [
     ServiceItemData(
-      title: 'Cuci Kering',
-      description: 'Pakaian bersih dan kering, siap digunakan.',
-      icon: WashingMachineIcon(size: 28, color: AppColors.primary),
+      title: LanguageService.text('Cuci Kering', 'Dry Wash'),
+      description: LanguageService.text(
+        'Pakaian bersih dan kering, siap digunakan.',
+        'Clean and dry clothes, ready to wear.',
+      ),
+      icon: const WashingMachineIcon(size: 28, color: AppColors.primary),
     ),
     ServiceItemData(
-      title: 'Cuci Express',
-      description: 'Laundry cepat untuk kebutuhan mendesak.',
-      icon: WashingMachineIcon(size: 28, color: AppColors.primary),
+      title: LanguageService.text('Cuci Express', 'Express Wash'),
+      description: LanguageService.text(
+        'Laundry cepat untuk kebutuhan mendesak.',
+        'Fast laundry for urgent needs.',
+      ),
+      icon: const WashingMachineIcon(size: 28, color: AppColors.primary),
     ),
     ServiceItemData(
-      title: 'Cuci Selimut',
-      description: 'Selimut bersih, lembut, dan nyaman.',
-      icon: BlanketIcon(size: 28, color: AppColors.primary),
+      title: LanguageService.text('Cuci Selimut', 'Blanket Wash'),
+      description: LanguageService.text(
+        'Selimut bersih, lembut, dan nyaman.',
+        'Clean, soft, and comfortable blankets.',
+      ),
+      icon: const BlanketIcon(size: 28, color: AppColors.primary),
     ),
     ServiceItemData(
-      title: 'Cuci Bed Cover',
-      description: 'Perlengkapan tidur bersih dan segar.',
-      icon: BedCoverIcon(size: 28, color: AppColors.primary),
+      title: LanguageService.text('Cuci Bed Cover', 'Bed Cover Wash'),
+      description: LanguageService.text(
+        'Perlengkapan tidur bersih dan segar.',
+        'Clean and fresh bedding.',
+      ),
+      icon: const BedCoverIcon(size: 28, color: AppColors.primary),
     ),
     ServiceItemData(
-      title: 'Cuci Boneka',
-      description: 'Boneka bersih dan nyaman dipeluk.',
-      icon: TeddyBearIcon(size: 28, color: AppColors.primary),
+      title: LanguageService.text('Cuci Boneka', 'Plush Toy Wash'),
+      description: LanguageService.text(
+        'Boneka bersih dan nyaman dipeluk.',
+        'Clean and huggable plush toys.',
+      ),
+      icon: const TeddyBearIcon(size: 28, color: AppColors.primary),
     ),
     ServiceItemData(
-      title: 'Cuci Sepatu',
-      description: 'Sepatu bersih dengan perawatan tepat.',
-      icon: ShoeIcon(size: 28, color: AppColors.primary),
+      title: LanguageService.text('Cuci Sepatu', 'Shoe Wash'),
+      description: LanguageService.text(
+        'Sepatu bersih dengan perawatan tepat.',
+        'Clean shoes with proper care.',
+      ),
+      icon: const ShoeIcon(size: 28, color: AppColors.primary),
     ),
     ServiceItemData(
-      title: 'Wenter Pakaian',
-      description: 'Segarkan warna pakaian favoritmu.',
-      icon: PantsIcon(size: 28, color: AppColors.primary),
+      title: LanguageService.text('Wenter Pakaian', 'Fabric Dyeing'),
+      description: LanguageService.text(
+        'Segarkan warna pakaian favoritmu.',
+        'Refresh the color of your favorite clothes.',
+      ),
+      icon: const PantsIcon(size: 28, color: AppColors.primary),
     ),
   ];
 
@@ -109,81 +130,85 @@ class _InfoLayananScreenState extends State<InfoLayananScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: Column(
-          children: [
-            // Top Header: Back Button + Title
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 20.0,
-                vertical: 14.0,
-              ),
-              child: Row(
-                children: [
-                  CircleBackButton(onTap: _onKembali),
-                  Expanded(
-                    child: Center(
-                      child: Padding(
-                        padding: const EdgeInsets.only(right: 36.0),
-                        child: Text(
-                          LanguageService.tr('srv_title'),
-                          style: const TextStyle(
-                            fontFamily: 'Poppins',
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.primary,
-                            letterSpacing: 0.3,
-                          ),
-                        ),
-                      ),
-                    ),
+    return ListenableBuilder(
+      listenable: LanguageService.instance,
+      builder: (context, _) {
+        final services = _services;
+        return Scaffold(
+          backgroundColor: AppColors.background,
+          body: SafeArea(
+            child: Column(
+              children: [
+                // Top Header: Back Button + Title
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20.0,
+                    vertical: 14.0,
                   ),
-                ],
-              ),
-            ),
-
-            // Services List
-            Expanded(
-              child: ListView.separated(
-                physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20.0,
-                  vertical: 8.0,
-                ),
-                itemCount: _services.length + 1, // +1 for the Kembali button
-                separatorBuilder: (context, index) =>
-                    const SizedBox(height: 10),
-                itemBuilder: (context, index) {
-                  if (index == _services.length) {
-                    // Tombol Kembali
-                    return Padding(
-                      padding: const EdgeInsets.only(top: 8.0, bottom: 16.0),
-                      child: ElevatedButton(
-                        onPressed: _onKembali,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(25),
-                          ),
-                          minimumSize: const Size(double.infinity, 44),
-                        ),
-                        child: Text(
-                          LanguageService.tr('srv_back'),
-                          style: const TextStyle(
-                            fontFamily: 'Poppins',
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
+                  child: Row(
+                    children: [
+                      CircleBackButton(onTap: _onKembali),
+                      Expanded(
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.only(right: 36.0),
+                            child: Text(
+                              LanguageService.tr('srv_title'),
+                              style: const TextStyle(
+                                fontFamily: 'Poppins',
+                                fontSize: 20,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.primary,
+                                letterSpacing: 0.3,
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                    );
-                  }
+                    ],
+                  ),
+                ),
 
-                  final item = _services[index];
+                // Services List
+                Expanded(
+                  child: ListView.separated(
+                    physics: const BouncingScrollPhysics(),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20.0,
+                      vertical: 8.0,
+                    ),
+                    itemCount: services.length + 1, // +1 for the Kembali button
+                    separatorBuilder: (context, index) =>
+                        const SizedBox(height: 10),
+                    itemBuilder: (context, index) {
+                      if (index == services.length) {
+                        // Tombol Kembali
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 8.0, bottom: 16.0),
+                          child: ElevatedButton(
+                            onPressed: _onKembali,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.primary,
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(25),
+                              ),
+                              minimumSize: const Size(double.infinity, 44),
+                            ),
+                            child: Text(
+                              LanguageService.tr('srv_back'),
+                              style: const TextStyle(
+                                fontFamily: 'Poppins',
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        );
+                      }
+
+                      final item = services[index];
                   return Container(
                     decoration: BoxDecoration(
                       color: Colors.white,
@@ -257,6 +282,8 @@ class _InfoLayananScreenState extends State<InfoLayananScreen> {
           ],
         ),
       ),
+    );
+      },
     );
   }
 }

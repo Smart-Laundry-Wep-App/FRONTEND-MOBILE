@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../constants/colors.dart';
 import '../services/auth_service.dart';
+import '../services/language_service.dart';
 import '../widgets/custom_icons.dart';
 import '../widgets/server_config_dialog.dart';
 import '../widgets/social_auth_dialog.dart';
@@ -50,7 +51,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final password = _passwordController.text;
 
     if (identifier.isEmpty || password.isEmpty) {
-      _showFeedback('Email/Username dan Password wajib diisi.', isError: true);
+      _showFeedback(LanguageService.tr('login_empty_warning'), isError: true);
       return;
     }
 
@@ -66,7 +67,7 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() => _isLoading = false);
 
       if (result.success) {
-        _showFeedback('Login berhasil! Selamat datang, ${AuthService.instance.displayName}.');
+        _showFeedback('${LanguageService.tr('login_success')} ${AuthService.instance.displayName}.');
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(builder: (_) => const DashboardScreen()),
         );
@@ -76,7 +77,7 @@ class _LoginScreenState extends State<LoginScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);
-      _showFeedback('Terjadi kesalahan: $e', isError: true);
+      _showFeedback('${LanguageService.tr('common_error')}: $e', isError: true);
     }
   }
 
@@ -86,7 +87,12 @@ class _LoginScreenState extends State<LoginScreen> {
 
     if (result.success) {
       final userName = result.user?['name'] ?? AuthService.instance.displayName;
-      _showFeedback('Masuk dengan Google berhasil! Halo, $userName.');
+      _showFeedback(
+        LanguageService.text(
+          'Masuk dengan Google berhasil! Halo, $userName.',
+          'Signed in with Google! Hello, $userName.',
+        ),
+      );
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => const DashboardScreen()),
       );
@@ -101,7 +107,12 @@ class _LoginScreenState extends State<LoginScreen> {
 
     if (result.success) {
       final userName = result.user?['name'] ?? AuthService.instance.displayName;
-      _showFeedback('Masuk dengan Facebook berhasil! Halo, $userName.');
+      _showFeedback(
+        LanguageService.text(
+          'Masuk dengan Facebook berhasil! Halo, $userName.',
+          'Signed in with Facebook! Hello, $userName.',
+        ),
+      );
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => const DashboardScreen()),
       );
@@ -118,25 +129,31 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: Stack(
-          children: [
-            // Server Config Button (Top Right)
-            Positioned(
-              top: 8,
-              left: 12,
-              child: IconButton(
-                icon: const Icon(
-                  Icons.settings_ethernet_rounded,
-                  size: 22,
-                  color: AppColors.textMuted,
+    return ListenableBuilder(
+      listenable: LanguageService.instance,
+      builder: (context, _) {
+        return Scaffold(
+          backgroundColor: AppColors.background,
+          body: SafeArea(
+            child: Stack(
+              children: [
+                // Server Config Button (Top Right)
+                Positioned(
+                  top: 8,
+                  left: 12,
+                  child: IconButton(
+                    icon: const Icon(
+                      Icons.settings_ethernet_rounded,
+                      size: 22,
+                      color: AppColors.textMuted,
+                    ),
+                    tooltip: LanguageService.text(
+                      'Konfigurasi Backend API',
+                      'Backend API Configuration',
+                    ),
+                    onPressed: () => ServerConfigDialog.show(context),
+                  ),
                 ),
-                tooltip: 'Konfigurasi Backend API',
-                onPressed: () => ServerConfigDialog.show(context),
-              ),
-            ),
 
             Center(
               child: SingleChildScrollView(
@@ -179,10 +196,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       const SizedBox(height: 2),
 
                       // Slogan
-                      const Text(
-                        'CUCI BERSIH, CEPAT & TEPAT WAKTU',
+                      Text(
+                        LanguageService.tr('login_tagline'),
                         textAlign: TextAlign.center,
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontFamily: 'Poppins',
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
@@ -193,10 +210,13 @@ class _LoginScreenState extends State<LoginScreen> {
                       const SizedBox(height: 12),
 
                       // Subtitle
-                      const Text(
-                        'Selamat Datang Kembali! Silahkan\nMasukan Akun Anda',
+                      Text(
+                        LanguageService.text(
+                          'Selamat Datang Kembali! Silahkan\nMasukan Akun Anda',
+                          'Welcome Back! Please\nSign In to Your Account',
+                        ),
                         textAlign: TextAlign.center,
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontFamily: 'Poppins',
                           fontSize: 12,
                           fontWeight: FontWeight.w400,
@@ -225,7 +245,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Masuk sebagai: ${AuthService.instance.displayName}',
+                                      '${LanguageService.text('Masuk sebagai', 'Signed in as')}: ${AuthService.instance.displayName}',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
@@ -238,7 +258,10 @@ class _LoginScreenState extends State<LoginScreen> {
                                     Text(
                                       AuthService.instance.displayEmail.isNotEmpty
                                           ? AuthService.instance.displayEmail
-                                          : 'Sesi aktif tersimpan',
+                                          : LanguageService.text(
+                                              'Sesi aktif tersimpan',
+                                              'Active session saved',
+                                            ),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
@@ -266,9 +289,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                                 ),
-                                child: const Text(
-                                  'Buka',
-                                  style: TextStyle(fontFamily: 'Poppins', fontSize: 11, fontWeight: FontWeight.w700),
+                                child: Text(
+                                  LanguageService.text('Buka', 'Open'),
+                                  style: const TextStyle(fontFamily: 'Poppins', fontSize: 11, fontWeight: FontWeight.w700),
                                 ),
                               ),
                             ],
@@ -300,7 +323,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           color: AppColors.textDark,
                         ),
                         decoration: InputDecoration(
-                          hintText: 'Masukan Email atau Username',
+                          hintText: LanguageService.tr('login_hint_identifier'),
                           hintStyle: const TextStyle(
                             fontFamily: 'Poppins',
                             fontSize: 12,
@@ -354,7 +377,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           color: AppColors.textDark,
                         ),
                         decoration: InputDecoration(
-                          hintText: 'Masukan Password',
+                          hintText: LanguageService.tr('login_hint_password'),
                           hintStyle: const TextStyle(
                             fontFamily: 'Poppins',
                             fontSize: 12,
@@ -403,10 +426,15 @@ class _LoginScreenState extends State<LoginScreen> {
                         alignment: Alignment.centerRight,
                         child: GestureDetector(
                           onTap: () {
-                            _showFeedback('Silakan hubungi admin untuk reset password akun Anda.');
+                            _showFeedback(
+                              LanguageService.text(
+                                'Silakan hubungi admin untuk reset password akun Anda.',
+                                'Please contact admin to reset your account password.',
+                              ),
+                            );
                           },
-                          child: const Text(
-                            'Lupa Password?',
+                          child: Text(
+                            LanguageService.tr('login_forgot_password'),
                             style: TextStyle(
                               fontFamily: 'Poppins',
                               fontSize: 11,
@@ -439,9 +467,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                   valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
                                 ),
                               )
-                            : const Text(
-                                'Masuk',
-                                style: TextStyle(
+                            : Text(
+                                LanguageService.tr('login_btn_submit'),
+                                style: const TextStyle(
                                   fontFamily: 'Poppins',
                                   fontSize: 15,
                                   fontWeight: FontWeight.w700,
@@ -452,18 +480,18 @@ class _LoginScreenState extends State<LoginScreen> {
 
                       // Divider: Atau Masuk Dengan
                       Row(
-                        children: const [
-                          Expanded(
+                        children: [
+                          const Expanded(
                             child: Divider(
                               color: AppColors.divider,
                               thickness: 1,
                             ),
                           ),
                           Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 10),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
                             child: Text(
-                              'Atau Masuk Dengan',
-                              style: TextStyle(
+                              LanguageService.tr('login_or'),
+                              style: const TextStyle(
                                 fontFamily: 'Poppins',
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w400,
@@ -471,7 +499,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                             ),
                           ),
-                          Expanded(
+                          const Expanded(
                             child: Divider(
                               color: AppColors.divider,
                               thickness: 1,
@@ -577,9 +605,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: GestureDetector(
                           onTap: _onRegisterTap,
                           child: RichText(
-                            text: const TextSpan(
-                              text: 'Belum punya akun? ',
-                              style: TextStyle(
+                            text: TextSpan(
+                              text: '${LanguageService.tr('login_no_account')} ',
+                              style: const TextStyle(
                                 fontFamily: 'Poppins',
                                 fontSize: 11,
                                 fontWeight: FontWeight.w400,
@@ -587,8 +615,8 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                               children: [
                                 TextSpan(
-                                  text: 'Daftar Sekarang',
-                                  style: TextStyle(
+                                  text: LanguageService.tr('login_register_now'),
+                                  style: const TextStyle(
                                     fontFamily: 'Poppins',
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700,
@@ -609,6 +637,8 @@ class _LoginScreenState extends State<LoginScreen> {
           ],
         ),
       ),
+    );
+      },
     );
   }
 }

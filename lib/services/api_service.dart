@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'api_config.dart';
+
 class ApiException implements Exception {
   const ApiException(
     this.message, {
@@ -27,13 +29,14 @@ class ApiService {
   static final ApiService instance = ApiService._();
   static const _tokenKey = 'sca_auth_token';
   static const _promoKey = 'sca_applied_promo';
-  static const _apiRoot = String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: 'http://localhost:5000/api',
-  );
-  static final Uri _baseUri = Uri.parse(
-    _apiRoot.endsWith('/') ? _apiRoot : '$_apiRoot/',
-  );
+  // Base URL diambil dari ApiConfig agar otomatis memakai 10.0.2.2 di Android
+  // Emulator dan bisa diubah ke IP LAN lewat dialog konfigurasi server.
+  static Uri get _baseUri {
+    final root = ApiConfig.baseUrl.endsWith('/')
+        ? ApiConfig.baseUrl
+        : '${ApiConfig.baseUrl}/';
+    return Uri.parse(root);
+  }
   static const _timeout = Duration(seconds: 15);
 
   Future<String?> get token async =>
