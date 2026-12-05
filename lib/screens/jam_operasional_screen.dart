@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../constants/colors.dart';
+import '../services/api_service.dart';
 import '../services/language_service.dart';
 import '../widgets/app_bottom_nav_bar.dart';
 import '../widgets/custom_icons.dart';
@@ -17,6 +18,32 @@ class JamOperasionalScreen extends StatefulWidget {
 }
 
 class _JamOperasionalScreenState extends State<JamOperasionalScreen> {
+  String _scheduleRange = '06.00 - 21.00';
+  String _daysLabel = 'Senin - Minggu';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadHours();
+  }
+
+  Future<void> _loadHours() async {
+    try {
+      final data = await ApiService.instance.fetchOperatingHours();
+      final list = data['schedule_list'];
+      if (list is List && list.isNotEmpty && mounted) {
+        final first = list.first as Map;
+        final open = '${first['open_time'] ?? '06.00'}';
+        final close = '${first['close_time'] ?? '21.00'}';
+        setState(() {
+          _scheduleRange = '$open - $close';
+          _daysLabel = '${list.first['day_name']} - ${list.last['day_name']}';
+        });
+      }
+    } catch (_) {
+      // Keep default display when offline
+    }
+  }
   void _onBottomNavTap(int index) {
     if (index == 3) return; // Already on Jam Kerja
     if (index == 0) {
@@ -165,10 +192,7 @@ class _JamOperasionalScreenState extends State<JamOperasionalScreen> {
                             child: Column(
                               children: [
                                 Text(
-                                  LanguageService.text(
-                                    'Senin - Sabtu',
-                                    'Monday - Saturday',
-                                  ),
+                                  _daysLabel,
                                   style: const TextStyle(
                                     fontFamily: 'Poppins',
                                     fontSize: 12.5,
@@ -177,9 +201,9 @@ class _JamOperasionalScreenState extends State<JamOperasionalScreen> {
                                   ),
                                 ),
                                 const SizedBox(height: 4),
-                                const Text(
-                                  '07.00 - 19.00',
-                                  style: TextStyle(
+                                Text(
+                                  _scheduleRange,
+                                  style: const TextStyle(
                                     fontFamily: 'Poppins',
                                     fontSize: 19,
                                     fontWeight: FontWeight.w800,

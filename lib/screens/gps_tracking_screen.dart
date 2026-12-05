@@ -1,12 +1,9 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
-import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
 import '../constants/colors.dart';
-import '../services/api_config.dart';
-import '../services/auth_service.dart';
+import '../services/api_service.dart';
 import '../services/language_service.dart';
 
 class GpsTrackingScreen extends StatefulWidget {
@@ -14,7 +11,7 @@ class GpsTrackingScreen extends StatefulWidget {
 
   const GpsTrackingScreen({
     super.key,
-    this.orderCode = '#12345',
+    this.orderCode = 'ORD-8921',
   });
 
   @override
@@ -23,11 +20,12 @@ class GpsTrackingScreen extends StatefulWidget {
 
 class _GpsTrackingScreenState extends State<GpsTrackingScreen> {
   bool _isLoading = true;
-  String _orderCode = '#12345';
+  String _orderCode = 'ORD-8921';
   String _statusText = 'Sedang dalam perjalanan';
   String _estimatedTime = '15 Menit lagi';
   String _driverName = 'Samuela';
   String _driverPhone = '+62 812 3456 7890';
+  String? _errorNotice;
 
   // Koordinat Peta
   LatLng _driverPosition = const LatLng(-7.9735, 112.6380);
@@ -52,65 +50,64 @@ class _GpsTrackingScreenState extends State<GpsTrackingScreen> {
   }
 
   Future<void> _fetchTrackingData() async {
+    if (mounted) {
+      setState(() {
+        _isLoading = true;
+        _errorNotice = null;
+      });
+    }
     try {
-      final cleanCode = _orderCode.replaceAll('#', '');
-      final url = Uri.parse('${ApiConfig.baseUrl}/tracking/$cleanCode');
-      
-      final headers = <String, String>{
-        'Content-Type': 'application/json',
-      };
-      if (AuthService.instance.token != null) {
-        headers['Authorization'] = 'Bearer ${AuthService.instance.token}';
-      }
+      final data = await ApiService.instance.fetchTracking(_orderCode);
+      if (mounted && data.isNotEmpty) {
+        setState(() {
+          _orderCode = '${data['order_code'] ?? _orderCode}';
+          _statusText =
+              '${data['current_step'] ?? data['status'] ?? data['last_status_message'] ?? _statusText}';
+          _estimatedTime = '${data['estimated_delivery'] ?? '15 Menit lagi'}';
+          _driverName = '${data['driver_name'] ?? 'Samuela'}';
+          _driverPhone = '${data['driver_phone'] ?? '+62 812 3456 7890'}';
 
-      final res = await http.get(url, headers: headers).timeout(const Duration(seconds: 5));
-      if (res.statusCode == 200) {
-        final body = jsonDecode(res.body);
-        if (body['success'] == true && body['data'] != null) {
-          final data = body['data'];
-          if (mounted) {
-            setState(() {
-              _statusText = data['current_step'] ?? data['last_status_message'] ?? 'Sedang dalam perjalanan';
-              _estimatedTime = data['estimated_delivery'] ?? '15 Menit lagi';
-              _driverName = data['driver_name'] ?? 'Samuela';
-              _driverPhone = data['driver_phone'] ?? '+62 812 3456 7890';
+          if (data['driver_lat'] != null && data['driver_lng'] != null) {
+            _driverPosition = LatLng(
+              (data['driver_lat'] as num).toDouble(),
+              (data['driver_lng'] as num).toDouble(),
+            );
+          }
+          if (data['outlet_lat'] != null && data['outlet_lng'] != null) {
+            _outletPosition = LatLng(
+              (data['outlet_lat'] as num).toDouble(),
+              (data['outlet_lng'] as num).toDouble(),
+            );
+          }
+          if (data['customer_lat'] != null && data['customer_lng'] != null) {
+            _customerPosition = LatLng(
+              (data['customer_lat'] as num).toDouble(),
+              (data['customer_lng'] as num).toDouble(),
+            );
+          }
 
-              if (data['driver_lat'] != null && data['driver_lng'] != null) {
-                _driverPosition = LatLng(
-                  (data['driver_lat'] as num).toDouble(),
-                  (data['driver_lng'] as num).toDouble(),
-                );
-              }
-              if (data['outlet_lat'] != null && data['outlet_lng'] != null) {
-                _outletPosition = LatLng(
-                  (data['outlet_lat'] as num).toDouble(),
-                  (data['outlet_lng'] as num).toDouble(),
-                );
-              }
-              if (data['customer_lat'] != null && data['customer_lng'] != null) {
-                _customerPosition = LatLng(
-                  (data['customer_lat'] as num).toDouble(),
-                  (data['customer_lng'] as num).toDouble(),
-                );
-              }
-
-              if (data['route_points'] != null && data['route_points'] is List) {
-                final list = data['route_points'] as List;
-                _routePoints = list.map((pt) {
-                  return LatLng(
+          if (data['route_points'] is List) {
+            final list = data['route_points'] as List;
+            _routePoints = list
+                .map(
+                  (pt) => LatLng(
                     (pt['lat'] as num).toDouble(),
                     (pt['lng'] as num).toDouble(),
-                  );
-                }).toList();
-              }
-              _isLoading = false;
-            });
-            return;
+                  ),
+                )
+                .toList();
           }
-        }
+          _isLoading = false;
+        });
+        return;
       }
+    } on ApiException catch (e) {
+      _errorNotice = e.message;
     } catch (_) {
-      // Jika backend offline, fallback menggunakan koordinat default
+      _errorNotice = LanguageService.text(
+        'Menampilkan posisi terakhir (server belum terhubung).',
+        'Showing last known position (server offline).',
+      );
     }
 
     if (mounted) {
@@ -254,6 +251,17 @@ class _GpsTrackingScreenState extends State<GpsTrackingScreen> {
                         color: AppColors.primary,
                       ),
                     ),
+                    if (_errorNotice != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        _errorNotice!,
+                        style: const TextStyle(
+                          fontFamily: 'Poppins',
+                          fontSize: 11,
+                          color: Colors.orange,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 18),
                     Container(
                       height: 48,

@@ -171,7 +171,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       });
 
       // Simpan ke auth service / backend
-      await AuthService.instance.updateProfile(
+      final result = await AuthService.instance.updateProfile(
         name: profile.name,
         username: profile.username,
         email: profile.email,
@@ -188,12 +188,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              LanguageService.text(
-                'Profil dan titik lokasi berhasil diperbarui.',
-                'Profile and location pin updated.',
-              ),
+              result.success
+                  ? LanguageService.text(
+                      'Profil dan titik lokasi berhasil diperbarui.',
+                      'Profile and location pin updated.',
+                    )
+                  : result.message,
             ),
-            backgroundColor: AppColors.primary,
+            backgroundColor: result.success ? AppColors.primary : Colors.redAccent,
             duration: const Duration(seconds: 2),
           ),
         );

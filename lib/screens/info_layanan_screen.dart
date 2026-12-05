@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../constants/colors.dart';
+import '../models/laundry_models.dart';
+import '../services/api_service.dart';
 import '../services/language_service.dart';
 import '../widgets/app_bottom_nav_bar.dart';
 import '../widgets/custom_icons.dart';
@@ -12,11 +14,13 @@ import 'riwayat_pesanan_screen.dart';
 class ServiceItemData {
   final String title;
   final String description;
+  final String priceText;
   final Widget icon;
 
   const ServiceItemData({
     required this.title,
     required this.description,
+    required this.priceText,
     required this.icon,
   });
 }
@@ -29,67 +33,96 @@ class InfoLayananScreen extends StatefulWidget {
 }
 
 class _InfoLayananScreenState extends State<InfoLayananScreen> {
-  List<ServiceItemData> get _services => [
-    ServiceItemData(
-      title: LanguageService.text('Cuci Kering', 'Dry Wash'),
-      description: LanguageService.text(
-        'Pakaian bersih dan kering, siap digunakan.',
-        'Clean and dry clothes, ready to wear.',
-      ),
-      icon: const WashingMachineIcon(size: 28, color: AppColors.primary),
-    ),
-    ServiceItemData(
-      title: LanguageService.text('Cuci Express', 'Express Wash'),
-      description: LanguageService.text(
-        'Laundry cepat untuk kebutuhan mendesak.',
-        'Fast laundry for urgent needs.',
-      ),
-      icon: const WashingMachineIcon(size: 28, color: AppColors.primary),
-    ),
-    ServiceItemData(
-      title: LanguageService.text('Cuci Selimut', 'Blanket Wash'),
-      description: LanguageService.text(
-        'Selimut bersih, lembut, dan nyaman.',
-        'Clean, soft, and comfortable blankets.',
-      ),
-      icon: const BlanketIcon(size: 28, color: AppColors.primary),
-    ),
-    ServiceItemData(
-      title: LanguageService.text('Cuci Bed Cover', 'Bed Cover Wash'),
-      description: LanguageService.text(
-        'Perlengkapan tidur bersih dan segar.',
-        'Clean and fresh bedding.',
-      ),
-      icon: const BedCoverIcon(size: 28, color: AppColors.primary),
-    ),
-    ServiceItemData(
-      title: LanguageService.text('Cuci Boneka', 'Plush Toy Wash'),
-      description: LanguageService.text(
-        'Boneka bersih dan nyaman dipeluk.',
-        'Clean and huggable plush toys.',
-      ),
-      icon: const TeddyBearIcon(size: 28, color: AppColors.primary),
-    ),
-    ServiceItemData(
-      title: LanguageService.text('Cuci Sepatu', 'Shoe Wash'),
-      description: LanguageService.text(
-        'Sepatu bersih dengan perawatan tepat.',
-        'Clean shoes with proper care.',
-      ),
-      icon: const ShoeIcon(size: 28, color: AppColors.primary),
-    ),
-    ServiceItemData(
-      title: LanguageService.text('Wenter Pakaian', 'Fabric Dyeing'),
-      description: LanguageService.text(
-        'Segarkan warna pakaian favoritmu.',
-        'Refresh the color of your favorite clothes.',
-      ),
-      icon: const PantsIcon(size: 28, color: AppColors.primary),
-    ),
-  ];
+  List<LaundryServiceModel>? _apiServices;
+  bool _isLoading = true;
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadServices();
+  }
+
+  Future<void> _loadServices() async {
+    if (!mounted) return;
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+    try {
+      final list = await ApiService.instance.fetchServices(activeOnly: true);
+      if (!mounted) return;
+      setState(() {
+        _apiServices = list;
+        _isLoading = false;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _errorMessage = e.message;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _errorMessage = e.toString();
+      });
+    }
+  }
+
+  Widget _iconForName(String name) {
+    final lower = name.toLowerCase();
+    if (lower.contains('selimut')) {
+      return const BlanketIcon(size: 28, color: AppColors.primary);
+    }
+    if (lower.contains('bed') || lower.contains('sprei')) {
+      return const BedCoverIcon(size: 28, color: AppColors.primary);
+    }
+    if (lower.contains('boneka')) {
+      return const TeddyBearIcon(size: 28, color: AppColors.primary);
+    }
+    if (lower.contains('sepatu')) {
+      return const ShoeIcon(size: 28, color: AppColors.primary);
+    }
+    if (lower.contains('wenter') || lower.contains('jas')) {
+      return const PantsIcon(size: 28, color: AppColors.primary);
+    }
+    return const WashingMachineIcon(size: 28, color: AppColors.primary);
+  }
+
+  String _formatRupiah(int amount) {
+    final digits = amount.toString();
+    final buf = StringBuffer();
+    for (var i = 0; i < digits.length; i++) {
+      final fromRight = digits.length - i;
+      buf.write(digits[i]);
+      if (fromRight > 1 && fromRight % 3 == 1) buf.write('.');
+    }
+    return 'Rp $buf';
+  }
+
+  List<ServiceItemData> get _services {
+    final rows = _apiServices;
+    if (rows != null && rows.isNotEmpty) {
+      return rows
+          .map(
+            (s) => ServiceItemData(
+              title: s.name,
+              description: s.description.isNotEmpty
+                  ? s.description
+                  : '${s.category} • Estimasi ${s.estimatedHours} jam',
+              priceText: '${_formatRupiah(s.price)}/${s.unit}',
+              icon: _iconForName(s.name),
+            ),
+          )
+          .toList();
+    }
+    return const [];
+  }
 
   void _onBottomNavTap(int index) {
-    if (index == 1) return; // Already on Layanan
+    if (index == 1) return;
     if (index == 0) {
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => const RiwayatPesananScreen()),
@@ -105,15 +138,6 @@ class _InfoLayananScreenState extends State<InfoLayananScreen> {
     } else if (index == 4) {
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => const ProfileScreen()),
-      );
-    } else {
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Menu index $index dipilih.'),
-          duration: const Duration(seconds: 1),
-          behavior: SnackBarBehavior.floating,
-        ),
       );
     }
   }
@@ -150,20 +174,21 @@ class _InfoLayananScreenState extends State<InfoLayananScreen> {
                       CircleBackButton(onTap: _onKembali),
                       Expanded(
                         child: Center(
-                          child: Padding(
-                            padding: const EdgeInsets.only(right: 36.0),
-                            child: Text(
-                              LanguageService.tr('srv_title'),
-                              style: const TextStyle(
-                                fontFamily: 'Poppins',
-                                fontSize: 20,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.primary,
-                                letterSpacing: 0.3,
-                              ),
+                          child: Text(
+                            LanguageService.tr('srv_title'),
+                            style: const TextStyle(
+                              fontFamily: 'Poppins',
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.primary,
+                              letterSpacing: 0.3,
                             ),
                           ),
                         ),
+                      ),
+                      IconButton(
+                        onPressed: _isLoading ? null : _loadServices,
+                        icon: const Icon(Icons.refresh_rounded, color: AppColors.primary),
                       ),
                     ],
                   ),
@@ -171,118 +196,176 @@ class _InfoLayananScreenState extends State<InfoLayananScreen> {
 
                 // Services List
                 Expanded(
-                  child: ListView.separated(
-                    physics: const BouncingScrollPhysics(),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20.0,
-                      vertical: 8.0,
-                    ),
-                    itemCount: services.length + 1, // +1 for the Kembali button
-                    separatorBuilder: (context, index) =>
-                        const SizedBox(height: 10),
-                    itemBuilder: (context, index) {
-                      if (index == services.length) {
-                        // Tombol Kembali
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 8.0, bottom: 16.0),
-                          child: ElevatedButton(
-                            onPressed: _onKembali,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.primary,
-                              foregroundColor: Colors.white,
-                              elevation: 0,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(25),
-                              ),
-                              minimumSize: const Size(double.infinity, 44),
-                            ),
-                            child: Text(
-                              LanguageService.tr('srv_back'),
-                              style: const TextStyle(
-                                fontFamily: 'Poppins',
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        );
-                      }
-
-                      final item = services[index];
-                  return Container(
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: AppColors.cardBorder,
-                        width: 1.2,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.02),
-                          blurRadius: 5,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14.0,
-                      vertical: 11.0,
-                    ),
-                    child: Row(
-                      children: [
-                        // Left Icon
-                        SizedBox(
-                          width: 38,
-                          height: 38,
-                          child: Center(child: item.icon),
-                        ),
-                        const SizedBox(width: 12),
-
-                        // Title & Subtitle
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                item.title,
-                                style: const TextStyle(
-                                  fontFamily: 'Poppins',
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.textDark,
+                  child: _isLoading
+                      ? const Center(
+                          child: CircularProgressIndicator(color: AppColors.primary),
+                        )
+                      : _errorMessage != null && services.isEmpty
+                          ? Center(
+                              child: Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.cloud_off_rounded,
+                                      size: 48,
+                                      color: AppColors.textMuted,
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Text(
+                                      _errorMessage!,
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        fontFamily: 'Poppins',
+                                        fontSize: 12.5,
+                                        color: AppColors.textMuted,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    ElevatedButton(
+                                      onPressed: _loadServices,
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: AppColors.primary,
+                                        foregroundColor: Colors.white,
+                                      ),
+                                      child: Text(LanguageService.text('Coba Lagi', 'Retry')),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              const SizedBox(height: 1),
-                              Text(
-                                item.description,
-                                style: const TextStyle(
-                                  fontFamily: 'Poppins',
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w400,
-                                  color: AppColors.textMuted,
+                            )
+                          : RefreshIndicator(
+                              onRefresh: _loadServices,
+                              color: AppColors.primary,
+                              child: ListView.separated(
+                                physics: const AlwaysScrollableScrollPhysics(
+                                  parent: BouncingScrollPhysics(),
                                 ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 20.0,
+                                  vertical: 8.0,
+                                ),
+                                itemCount: services.length + 1,
+                                separatorBuilder: (context, index) =>
+                                    const SizedBox(height: 10),
+                                itemBuilder: (context, index) {
+                                  if (index == services.length) {
+                                    return Padding(
+                                      padding: const EdgeInsets.only(top: 8.0, bottom: 16.0),
+                                      child: ElevatedButton(
+                                        onPressed: _onKembali,
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: AppColors.primary,
+                                          foregroundColor: Colors.white,
+                                          elevation: 0,
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(25),
+                                          ),
+                                          minimumSize: const Size(double.infinity, 44),
+                                        ),
+                                        child: Text(
+                                          LanguageService.tr('srv_back'),
+                                          style: const TextStyle(
+                                            fontFamily: 'Poppins',
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  }
 
-            // Bottom Navigation Bar
-            AppBottomNavBar(
-              currentIndex: 1, // Layanan
-              isBeranda: false,
-              onItemSelected: _onBottomNavTap,
+                                  final item = services[index];
+                                  return Container(
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(
+                                        color: AppColors.cardBorder,
+                                        width: 1.2,
+                                      ),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Colors.black.withValues(alpha: 0.02),
+                                          blurRadius: 5,
+                                          offset: const Offset(0, 2),
+                                        ),
+                                      ],
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14.0,
+                                      vertical: 11.0,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        SizedBox(
+                                          width: 38,
+                                          height: 38,
+                                          child: Center(child: item.icon),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Row(
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment.spaceBetween,
+                                                children: [
+                                                  Expanded(
+                                                    child: Text(
+                                                      item.title,
+                                                      style: const TextStyle(
+                                                        fontFamily: 'Poppins',
+                                                        fontSize: 12.5,
+                                                        fontWeight: FontWeight.w700,
+                                                        color: AppColors.textDark,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  Text(
+                                                    item.priceText,
+                                                    style: const TextStyle(
+                                                      fontFamily: 'Poppins',
+                                                      fontSize: 11.5,
+                                                      fontWeight: FontWeight.w700,
+                                                      color: AppColors.primary,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                item.description,
+                                                style: const TextStyle(
+                                                  fontFamily: 'Poppins',
+                                                  fontSize: 10.5,
+                                                  fontWeight: FontWeight.w400,
+                                                  color: AppColors.textMuted,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                ),
+
+                // Bottom Navigation Bar
+                AppBottomNavBar(
+                  currentIndex: 1,
+                  isBeranda: false,
+                  onItemSelected: _onBottomNavTap,
+                ),
+              ],
             ),
-          ],
-        ),
-      ),
-    );
+          ),
+        );
       },
     );
   }

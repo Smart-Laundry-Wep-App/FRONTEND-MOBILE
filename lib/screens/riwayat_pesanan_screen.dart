@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../constants/colors.dart';
+import '../models/laundry_models.dart';
+import '../services/api_service.dart';
 import '../services/language_service.dart';
 import '../widgets/app_bottom_nav_bar.dart';
 import '../widgets/custom_icons.dart';
@@ -8,21 +10,8 @@ import 'dashboard_screen.dart';
 import 'gps_tracking_screen.dart';
 import 'info_layanan_screen.dart';
 import 'jam_operasional_screen.dart';
+import 'order_flow_screens.dart';
 import 'profile_screen.dart';
-
-class RiwayatOrderItem {
-  final String orderId;
-  final String serviceName;
-  final String date;
-  final String status; // 'Berlangsung' | 'Selesai'
-
-  const RiwayatOrderItem({
-    required this.orderId,
-    required this.serviceName,
-    required this.date,
-    required this.status,
-  });
-}
 
 class RiwayatPesananScreen extends StatefulWidget {
   const RiwayatPesananScreen({super.key});
@@ -33,7 +22,10 @@ class RiwayatPesananScreen extends StatefulWidget {
 
 class _RiwayatPesananScreenState extends State<RiwayatPesananScreen> {
   int _selectedFilterIndex = 0; // 0: Semua, 1: Berlangsung, 2: Selesai
-  String _selectedMonth = 'Nov 2026';
+  String _selectedMonth = 'Semua Bulan';
+  bool _isLoading = true;
+  String? _errorMessage;
+  List<OrderModel> _orders = [];
 
   List<String> get _filters => [
     LanguageService.instance.t('Semua', 'All'),
@@ -41,44 +33,71 @@ class _RiwayatPesananScreenState extends State<RiwayatPesananScreen> {
     LanguageService.tr('hist_tab_done'),
   ];
 
-  final List<RiwayatOrderItem> _orders = const [
-    RiwayatOrderItem(
-      orderId: '#SL0126',
-      serviceName: 'Cuci Kering - 3kg',
-      date: '16 November 2026',
-      status: 'Berlangsung',
-    ),
-    RiwayatOrderItem(
-      orderId: '#SL0125',
-      serviceName: 'Cuci Setrika - 2kg',
-      date: '18 November 2026',
-      status: 'Selesai',
-    ),
-    RiwayatOrderItem(
-      orderId: '#SL0138',
-      serviceName: 'Cuci Kering - 4kg',
-      date: '20 November 2026',
-      status: 'Selesai',
-    ),
-    RiwayatOrderItem(
-      orderId: '#SL0139',
-      serviceName: 'Cuci Setrika - 1kg',
-      date: '22 November 2026',
-      status: 'Selesai',
-    ),
-    RiwayatOrderItem(
-      orderId: '#SL0211',
-      serviceName: 'Cuci Express - 2kg',
-      date: '26 November 2026',
-      status: 'Selesai',
-    ),
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _loadOrders();
+  }
 
-  List<RiwayatOrderItem> get _filteredOrders {
+  Future<void> _loadOrders() async {
+    if (!mounted) return;
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    if (!await ApiService.instance.hasSession) {
+      if (!mounted) return;
+      setState(() {
+        _orders = [];
+        _isLoading = false;
+        _errorMessage = LanguageService.text(
+          'Silakan masuk terlebih dahulu untuk melihat riwayat pesanan Anda.',
+          'Please sign in first to view your order history.',
+        );
+      });
+      return;
+    }
+
+    try {
+      final statusParam = switch (_selectedFilterIndex) {
+        1 => 'Berlangsung',
+        2 => 'Selesai',
+        _ => null,
+      };
+      final monthParam = _selectedMonth == 'Semua Bulan' ? null : _selectedMonth;
+      final fetched = await ApiService.instance.fetchOrderModels(
+        status: statusParam,
+        month: monthParam,
+      );
+      if (!mounted) return;
+      setState(() {
+        _orders = fetched;
+        _isLoading = false;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _errorMessage = e.message;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _errorMessage = LanguageService.text(
+          'Gagal memuat riwayat pesanan: $e',
+          'Failed to load order history: $e',
+        );
+      });
+    }
+  }
+
+  List<OrderModel> get _filteredOrders {
     if (_selectedFilterIndex == 1) {
-      return _orders.where((o) => o.status == 'Berlangsung').toList();
+      return _orders.where((o) => o.isOngoing).toList();
     } else if (_selectedFilterIndex == 2) {
-      return _orders.where((o) => o.status == 'Selesai').toList();
+      return _orders.where((o) => !o.isOngoing).toList();
     }
     return _orders;
   }
@@ -94,7 +113,7 @@ class _RiwayatPesananScreenState extends State<RiwayatPesananScreen> {
   }
 
   void _onBottomNavTap(int index) {
-    if (index == 0) return; // Already on Riwayat
+    if (index == 0) return;
     if (index == 1) {
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => const InfoLayananScreen()),
@@ -111,31 +130,15 @@ class _RiwayatPesananScreenState extends State<RiwayatPesananScreen> {
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => const ProfileScreen()),
       );
-    } else {
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Menu index $index dipilih.'),
-          duration: const Duration(seconds: 1),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
     }
   }
 
-  String _localizedServiceName(String serviceName) {
-    if (!LanguageService.instance.isEnglish) return serviceName;
-    return serviceName
-        .replaceAll('Cuci Kering', 'Dry Wash')
-        .replaceAll('Cuci Setrika', 'Wash & Iron')
-        .replaceAll('Cuci Express', 'Express Wash');
-  }
-
   String _localizedMonth(String month) {
+    if (month == 'Semua Bulan') {
+      return LanguageService.text('Semua Bulan', 'All Months');
+    }
     if (!LanguageService.instance.isEnglish) return month;
-    return month
-        .replaceAll('Okt ', 'Oct ')
-        .replaceAll('Agt ', 'Aug ');
+    return month.replaceAll('Okt ', 'Oct ').replaceAll('Agt ', 'Aug ');
   }
 
   void _selectDateFilter() {
@@ -145,7 +148,13 @@ class _RiwayatPesananScreenState extends State<RiwayatPesananScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) {
-        final months = ['Nov 2026', 'Okt 2026', 'Sep 2026', 'Agt 2026'];
+        final months = [
+          'Semua Bulan',
+          'Des 2026',
+          'Nov 2026',
+          'Okt 2026',
+          'Sep 2026',
+        ];
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 16),
@@ -169,12 +178,8 @@ class _RiwayatPesananScreenState extends State<RiwayatPesananScreen> {
                       _localizedMonth(m),
                       style: TextStyle(
                         fontFamily: 'Poppins',
-                        fontWeight: isSelected
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                        color: isSelected
-                            ? AppColors.primary
-                            : AppColors.textDark,
+                        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                        color: isSelected ? AppColors.primary : AppColors.textDark,
                       ),
                     ),
                     trailing: isSelected
@@ -185,6 +190,7 @@ class _RiwayatPesananScreenState extends State<RiwayatPesananScreen> {
                         _selectedMonth = m;
                       });
                       Navigator.pop(ctx);
+                      _loadOrders();
                     },
                   );
                 }),
@@ -194,6 +200,23 @@ class _RiwayatPesananScreenState extends State<RiwayatPesananScreen> {
         );
       },
     );
+  }
+
+  void _openPaymentForOrder(OrderModel order) {
+    final draft = LaundryOrderDraft()
+      ..service = order.serviceName
+      ..delivery = order.delivery
+      ..weighingMethod =
+          order.weighingMethod == 'store' ? WeighingMethod.store : WeighingMethod.self
+      ..quantity = order.quantity > 0 ? order.quantity : 1.0
+      ..unitOverride = order.unit
+      ..priceOverride = order.pricePerUnit > 0 ? order.pricePerUnit : null
+      ..paymentMethod = order.paymentMethod
+      ..orderCode = order.orderCode;
+
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => OrderPaymentScreen(order: draft)))
+        .then((_) => _loadOrders());
   }
 
   @override
@@ -207,229 +230,272 @@ class _RiwayatPesananScreenState extends State<RiwayatPesananScreen> {
         final horizontalPadding = (screenWidth * 0.05).clamp(16.0, 24.0);
 
         return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: Column(
-          children: [
-            // Top Header: Back Button + Title
-            Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: horizontalPadding,
-                vertical: 14.0,
-              ),
-              child: Row(
-                children: [
-                  CircleBackButton(onTap: _onKembali),
-                  const SizedBox(width: 18),
-                  Text(
-                    LanguageService.tr('hist_title'),
-                    style: TextStyle(
-                      fontFamily: 'Poppins',
-                      fontSize: (20.0 * scale).clamp(20.0, 23.0),
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.primary,
-                      letterSpacing: 0.3,
-                    ),
+          backgroundColor: AppColors.background,
+          body: SafeArea(
+            child: Column(
+              children: [
+                // Top Header: Back Button + Title
+                Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: horizontalPadding,
+                    vertical: 14.0,
                   ),
-                ],
-              ),
-            ),
-
-            // Scrollable Content
-            Expanded(
-              child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SizedBox(height: 4),
-
-                    // Filter Tabs: Semua | Berlangsung | Selesai
-                    Row(
-                      children: List.generate(_filters.length, (index) {
-                        final isSelected = _selectedFilterIndex == index;
-                        return Padding(
-                          padding: const EdgeInsets.only(right: 10),
-                          child: GestureDetector(
-                            onTap: () {
-                              setState(() {
-                                _selectedFilterIndex = index;
-                              });
-                            },
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 200),
-                              padding: EdgeInsets.symmetric(
-                                horizontal: (20.0 * scale).clamp(18.0, 26.0),
-                                vertical: 8,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isSelected
-                                    ? AppColors.primary
-                                    : Colors.white,
-                                borderRadius: BorderRadius.circular(22),
-                                border: Border.all(
-                                  color: AppColors.primary,
-                                  width: 1.3,
-                                ),
-                              ),
-                              child: Text(
-                                _filters[index],
-                                style: TextStyle(
-                                  fontFamily: 'Poppins',
-                                  fontSize: (12.0 * scale).clamp(12.0, 13.5),
-                                  fontWeight: FontWeight.w700,
-                                  color: isSelected
-                                      ? Colors.white
-                                      : AppColors.primary,
-                                ),
-                              ),
-                            ),
+                  child: Row(
+                    children: [
+                      CircleBackButton(onTap: _onKembali),
+                      const SizedBox(width: 18),
+                      Expanded(
+                        child: Text(
+                          LanguageService.tr('hist_title'),
+                          style: TextStyle(
+                            fontFamily: 'Poppins',
+                            fontSize: (20.0 * scale).clamp(20.0, 23.0),
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.primary,
+                            letterSpacing: 0.3,
                           ),
-                        );
-                      }),
-                    ),
-                    const SizedBox(height: 18),
-
-                    // Filter Tanggal Card
-                    GestureDetector(
-                      onTap: _selectDateFilter,
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 12,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: const Color(0xFFF1F3F7),
-                            width: 1.2,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.04),
-                              blurRadius: 8,
-                              offset: const Offset(0, 3),
-                            ),
-                          ],
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  LanguageService.text(
-                                    'Filter Tanggal',
-                                    'Date Filter',
-                                  ),
-                                  style: const TextStyle(
-                                    fontFamily: 'Poppins',
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.primary,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  _localizedMonth(_selectedMonth),
-                                  style: const TextStyle(
-                                    fontFamily: 'Poppins',
-                                    fontSize: 14.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: AppColors.primary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const Icon(
-                              Icons.keyboard_arrow_down_rounded,
-                              size: 24,
-                              color: Color(0xFFCBD5E1),
-                            ),
-                          ],
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Order Cards List
-                    if (_filteredOrders.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 40),
-                        child: Center(
-                          child: Column(
-                            children: [
-                              const Icon(
-                                Icons.inbox_outlined,
-                                size: 48,
-                                color: AppColors.textMuted,
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                LanguageService.text(
-                                  'Tidak ada pesanan pada kategori ini',
-                                  'No orders in this category',
-                                ),
-                                style: const TextStyle(
-                                  fontFamily: 'Poppins',
-                                  fontSize: 12.5,
-                                  color: AppColors.textMuted,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      )
-                    else
-                      ..._filteredOrders.map((order) {
-                        return _buildOrderCard(order, scale);
-                      }),
-
-                    const SizedBox(height: 16),
-                  ],
+                      IconButton(
+                        onPressed: _isLoading ? null : _loadOrders,
+                        icon: const Icon(Icons.refresh_rounded, color: AppColors.primary),
+                        tooltip: LanguageService.text('Muat ulang', 'Refresh'),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ),
 
-            // Bottom Navigation Bar
-            AppBottomNavBar(
-              currentIndex: 0, // Riwayat active
-              isBeranda: false, // Shows Home icon in center
-              onItemSelected: _onBottomNavTap,
+                // Scrollable Content
+                Expanded(
+                  child: RefreshIndicator(
+                    onRefresh: _loadOrders,
+                    color: AppColors.primary,
+                    child: SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(
+                        parent: BouncingScrollPhysics(),
+                      ),
+                      padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const SizedBox(height: 4),
+
+                          // Filter Tabs: Semua | Berlangsung | Selesai
+                          Row(
+                            children: List.generate(_filters.length, (index) {
+                              final isSelected = _selectedFilterIndex == index;
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 10),
+                                child: GestureDetector(
+                                  onTap: () {
+                                    setState(() {
+                                      _selectedFilterIndex = index;
+                                    });
+                                    _loadOrders();
+                                  },
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 200),
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: (20.0 * scale).clamp(18.0, 26.0),
+                                      vertical: 8,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: isSelected ? AppColors.primary : Colors.white,
+                                      borderRadius: BorderRadius.circular(22),
+                                      border: Border.all(
+                                        color: AppColors.primary,
+                                        width: 1.3,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      _filters[index],
+                                      style: TextStyle(
+                                        fontFamily: 'Poppins',
+                                        fontSize: (12.0 * scale).clamp(12.0, 13.5),
+                                        fontWeight: FontWeight.w700,
+                                        color: isSelected ? Colors.white : AppColors.primary,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }),
+                          ),
+                          const SizedBox(height: 18),
+
+                          // Filter Tanggal Card
+                          GestureDetector(
+                            onTap: _selectDateFilter,
+                            child: Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 12,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: const Color(0xFFF1F3F7),
+                                  width: 1.2,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.04),
+                                    blurRadius: 8,
+                                    offset: const Offset(0, 3),
+                                  ),
+                                ],
+                              ),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        LanguageService.text(
+                                          'Filter Tanggal',
+                                          'Date Filter',
+                                        ),
+                                        style: const TextStyle(
+                                          fontFamily: 'Poppins',
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.primary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        _localizedMonth(_selectedMonth),
+                                        style: const TextStyle(
+                                          fontFamily: 'Poppins',
+                                          fontSize: 14.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: AppColors.primary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const Icon(
+                                    Icons.keyboard_arrow_down_rounded,
+                                    size: 24,
+                                    color: Color(0xFFCBD5E1),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+
+                          if (_isLoading)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 48),
+                              child: Center(
+                                child: CircularProgressIndicator(color: AppColors.primary),
+                              ),
+                            )
+                          else if (_errorMessage != null)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 32),
+                              child: Center(
+                                child: Column(
+                                  children: [
+                                    const Icon(
+                                      Icons.cloud_off_rounded,
+                                      size: 44,
+                                      color: AppColors.textMuted,
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Text(
+                                      _errorMessage!,
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        fontFamily: 'Poppins',
+                                        fontSize: 12.5,
+                                        color: AppColors.textMuted,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    ElevatedButton(
+                                      onPressed: _loadOrders,
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: AppColors.primary,
+                                        foregroundColor: Colors.white,
+                                      ),
+                                      child: Text(LanguageService.text('Coba Lagi', 'Retry')),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            )
+                          else if (_filteredOrders.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 40),
+                              child: Center(
+                                child: Column(
+                                  children: [
+                                    const Icon(
+                                      Icons.inbox_outlined,
+                                      size: 48,
+                                      color: AppColors.textMuted,
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Text(
+                                      LanguageService.text(
+                                        'Tidak ada pesanan pada kategori ini',
+                                        'No orders in this category',
+                                      ),
+                                      style: const TextStyle(
+                                        fontFamily: 'Poppins',
+                                        fontSize: 12.5,
+                                        color: AppColors.textMuted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            )
+                          else
+                            ..._filteredOrders.map((order) {
+                              return _buildOrderCard(order, scale);
+                            }),
+
+                          const SizedBox(height: 16),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+
+                // Bottom Navigation Bar
+                AppBottomNavBar(
+                  currentIndex: 0,
+                  isBeranda: false,
+                  onItemSelected: _onBottomNavTap,
+                ),
+              ],
             ),
-          ],
-        ),
-      ),
-    );
+          ),
+        );
       },
     );
   }
 
-  Widget _buildOrderCard(RiwayatOrderItem order, double scale) {
-    final isBerlangsung = order.status == 'Berlangsung';
+  Widget _buildOrderCard(OrderModel order, double scale) {
+    final isBerlangsung = order.isOngoing;
+    final needsPayment =
+        order.mobilePaymentStatus != 'paid' && order.totalAmount > 0 && isBerlangsung;
 
     return GestureDetector(
       onTap: () {
-        if (isBerlangsung) {
-          Navigator.of(
-            context,
-          ).push(MaterialPageRoute(builder: (_) => const GpsTrackingScreen()));
-        } else {
-          ScaffoldMessenger.of(context).hideCurrentSnackBar();
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                '${LanguageService.tr('hist_detail')} ${order.orderId}',
+        Navigator.of(context)
+            .push(
+              MaterialPageRoute(
+                builder: (_) => GpsTrackingScreen(orderCode: order.orderCode),
               ),
-              duration: const Duration(seconds: 1),
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
-        }
+            )
+            .then((_) => _loadOrders());
       },
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
@@ -446,69 +512,91 @@ class _RiwayatPesananScreenState extends State<RiwayatPesananScreen> {
             ),
           ],
         ),
-        child: Row(
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    order.orderId,
-                    style: TextStyle(
-                      fontFamily: 'Poppins',
-                      fontSize: (14.0 * scale).clamp(14.0, 16.0),
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.primary,
-                    ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '#${order.orderCode}',
+                        style: TextStyle(
+                          fontFamily: 'Poppins',
+                          fontSize: (14.0 * scale).clamp(14.0, 16.0),
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        order.serviceDisplayName,
+                        style: TextStyle(
+                          fontFamily: 'Poppins',
+                          fontSize: (13.0 * scale).clamp(13.0, 15.0),
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${order.date} • ${order.paymentStatus}',
+                        style: TextStyle(
+                          fontFamily: 'Poppins',
+                          fontSize: (11.5 * scale).clamp(11.5, 13.0),
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    _localizedServiceName(order.serviceName),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: isBerlangsung ? Colors.white : const Color(0xFF4C9A2A),
+                    borderRadius: BorderRadius.circular(20),
+                    border: isBerlangsung
+                        ? Border.all(color: AppColors.primary, width: 1.2)
+                        : null,
+                  ),
+                  child: Text(
+                    order.status,
                     style: TextStyle(
                       fontFamily: 'Poppins',
-                      fontSize: (13.0 * scale).clamp(13.0, 15.0),
+                      fontSize: 10.5,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.primary,
+                      color: isBerlangsung ? AppColors.primary : Colors.white,
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    order.date,
-                    style: TextStyle(
-                      fontFamily: 'Poppins',
-                      fontSize: (11.5 * scale).clamp(11.5, 13.0),
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
-            Container(
-              padding: EdgeInsets.symmetric(
-                horizontal: isBerlangsung ? 10 : 16,
-                vertical: 4,
-              ),
-              decoration: BoxDecoration(
-                color: isBerlangsung ? Colors.white : const Color(0xFF4C9A2A),
-                borderRadius: BorderRadius.circular(20),
-                border: isBerlangsung
-                    ? Border.all(color: AppColors.primary, width: 1.2)
-                    : null,
-              ),
-              child: Text(
-                isBerlangsung
-                    ? LanguageService.tr('hist_tab_active')
-                    : LanguageService.tr('hist_tab_done'),
-                style: TextStyle(
-                  fontFamily: 'Poppins',
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w700,
-                  color: isBerlangsung ? AppColors.primary : Colors.white,
+            if (needsPayment) ...[
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: () => _openPaymentForOrder(order),
+                  icon: const Icon(Icons.payment_rounded, size: 16),
+                  label: Text(
+                    LanguageService.text('Bayar Tagihan', 'Pay Invoice'),
+                    style: const TextStyle(
+                      fontFamily: 'Poppins',
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.primary,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  ),
                 ),
               ),
-            ),
+            ],
           ],
         ),
       ),

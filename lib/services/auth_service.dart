@@ -49,7 +49,8 @@ class AuthService extends ChangeNotifier {
 
   String get displayRole {
     if (_currentUser == null) return 'Customer';
-    return _currentUser!['role'] ?? 'Customer';
+    final rawRole = '${_currentUser!['role'] ?? 'USER'}';
+    return rawRole.toUpperCase() == 'USER' ? 'Customer' : rawRole;
   }
 
   String? get avatarUrl {
@@ -66,6 +67,10 @@ class AuthService extends ChangeNotifier {
       final userJson = prefs.getString(_prefKeyUser);
       if (userJson != null) {
         _currentUser = jsonDecode(userJson) as Map<String, dynamic>;
+      }
+      if (_token != null && _token!.isNotEmpty) {
+        // Sinkronkan profil terbaru secara background tanpa memblokir startup
+        fetchProfile();
       }
     } catch (e) {
       debugPrint('[AuthService] Error restoring session: $e');
@@ -101,18 +106,17 @@ class AuthService extends ChangeNotifier {
           )
           .timeout(const Duration(seconds: 8));
 
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
-      return data;
+      return jsonDecode(response.body) as Map<String, dynamic>;
     } catch (e) {
       debugPrint('[AuthService] initOAuthSession error: $e');
       return {
         'success': false,
-        'message': 'Gagal menghubungi backend API di ${ApiConfig.baseUrl}. Pastikan backend aktif: $e',
+        'message':
+            'Gagal menghubungi backend API di ${ApiConfig.baseUrl}. Pastikan backend aktif: $e',
       };
     }
   }
 
-  /// Polling status sesi OAuth selama pengguna login di browser
   Future<Map<String, dynamic>> checkOAuthSession(String sessionId) async {
     try {
       final url = Uri.parse('${ApiConfig.baseUrl}/auth/oauth-session/$sessionId');
@@ -120,25 +124,24 @@ class AuthService extends ChangeNotifier {
           .get(url, headers: _buildHeaders())
           .timeout(const Duration(seconds: 5));
 
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
-      return data;
+      return jsonDecode(response.body) as Map<String, dynamic>;
     } catch (e) {
       return {'success': false, 'status': 'error', 'message': e.toString()};
     }
   }
 
-  /// Ambil status konfigurasi OAuth dari backend (apakah Google/Facebook client ID sudah disetel)
   Future<Map<String, dynamic>> getOAuthStatus() async {
     try {
       final url = Uri.parse('${ApiConfig.baseUrl}/auth/oauth-status');
-      final response = await http.get(url, headers: _buildHeaders()).timeout(const Duration(seconds: 6));
+      final response = await http
+          .get(url, headers: _buildHeaders())
+          .timeout(const Duration(seconds: 6));
       return jsonDecode(response.body) as Map<String, dynamic>;
     } catch (e) {
       return {'success': false, 'message': e.toString()};
     }
   }
 
-  /// Simpan Client ID / Secret OAuth ke backend .env secara langsung
   Future<Map<String, dynamic>> saveOAuthConfig({
     String? googleClientId,
     String? googleClientSecret,
@@ -153,19 +156,23 @@ class AuthService extends ChangeNotifier {
             headers: _buildHeaders(),
             body: jsonEncode({
               if (googleClientId != null) 'google_client_id': googleClientId.trim(),
-              if (googleClientSecret != null) 'google_client_secret': googleClientSecret.trim(),
+              if (googleClientSecret != null)
+                'google_client_secret': googleClientSecret.trim(),
               if (facebookAppId != null) 'facebook_app_id': facebookAppId.trim(),
-              if (facebookAppSecret != null) 'facebook_app_secret': facebookAppSecret.trim(),
+              if (facebookAppSecret != null)
+                'facebook_app_secret': facebookAppSecret.trim(),
             }),
           )
           .timeout(const Duration(seconds: 8));
       return jsonDecode(response.body) as Map<String, dynamic>;
     } catch (e) {
-      return {'success': false, 'message': 'Gagal menyimpan konfigurasi ke backend: $e'};
+      return {
+        'success': false,
+        'message': 'Gagal menyimpan konfigurasi ke backend: $e',
+      };
     }
   }
 
-  /// Login langsung dengan verifikasi Token / ID Token asli dari Google atau Facebook
   Future<AuthResult> loginWithDirectToken({
     required String provider,
     required String token,
@@ -188,9 +195,11 @@ class AuthService extends ChangeNotifier {
           .timeout(const Duration(seconds: 12));
 
       final data = jsonDecode(response.body) as Map<String, dynamic>;
-      if (response.statusCode >= 200 && response.statusCode < 300 && data['success'] == true) {
+      if (response.statusCode >= 200 &&
+          response.statusCode < 300 &&
+          data['success'] == true) {
         final tokenStr = data['data']['token'] as String;
-        final user = data['data']['user'] as Map<String, dynamic>;
+        final user = Map<String, dynamic>.from(data['data']['user'] as Map);
         await _saveSession(tokenStr, user);
         return AuthResult(
           success: true,
@@ -198,12 +207,11 @@ class AuthService extends ChangeNotifier {
           user: user,
           token: tokenStr,
         );
-      } else {
-        return AuthResult(
-          success: false,
-          message: data['message'] ?? 'Verifikasi token $provider gagal.',
-        );
       }
+      return AuthResult(
+        success: false,
+        message: data['message'] ?? 'Verifikasi token $provider gagal.',
+      );
     } catch (e) {
       return AuthResult(
         success: false,
@@ -212,7 +220,6 @@ class AuthService extends ChangeNotifier {
     }
   }
 
-  /// Headers standar untuk request API
   Map<String, String> _buildHeaders() {
     final headers = <String, String>{
       'Content-Type': 'application/json',
@@ -243,9 +250,11 @@ class AuthService extends ChangeNotifier {
           .timeout(const Duration(seconds: 12));
 
       final data = jsonDecode(response.body) as Map<String, dynamic>;
-      if (response.statusCode >= 200 && response.statusCode < 300 && data['success'] == true) {
+      if (response.statusCode >= 200 &&
+          response.statusCode < 300 &&
+          data['success'] == true) {
         final token = data['data']['token'] as String;
-        final user = data['data']['user'] as Map<String, dynamic>;
+        final user = Map<String, dynamic>.from(data['data']['user'] as Map);
         await _saveSession(token, user);
         return AuthResult(
           success: true,
@@ -253,153 +262,59 @@ class AuthService extends ChangeNotifier {
           user: user,
           token: token,
         );
-      } else {
-        return AuthResult(
-          success: false,
-          message: data['message'] ?? 'Login gagal. Periksa kembali data Anda.',
-        );
       }
+      return AuthResult(
+        success: false,
+        message: data['message'] ?? 'Login gagal. Periksa kembali data Anda.',
+      );
     } catch (e) {
       return AuthResult(
         success: false,
-        message: 'Koneksi ke backend gagal: $e. Pastikan backend aktif di ${ApiConfig.baseUrl}',
+        message:
+            'Koneksi ke backend gagal: $e. Pastikan backend aktif di ${ApiConfig.baseUrl}',
       );
     }
   }
 
-  /// Login via Google OAuth / Google Sign-In
   Future<AuthResult> loginWithGoogle({
     String? email,
     String? name,
     String? googleToken,
   }) async {
-    final emailValue = email ?? 'narendraub@gmail.com';
-    final nameValue = name ?? 'Narendra';
-    final tokenValue = googleToken ?? 'dev_google_token_${DateTime.now().millisecondsSinceEpoch}';
-
-    try {
-      final url = Uri.parse('${ApiConfig.baseUrl}/auth/google');
-      final response = await http
-          .post(
-            url,
-            headers: _buildHeaders(),
-            body: jsonEncode({
-              'google_token': tokenValue,
-              'email': emailValue,
-              'name': nameValue,
-            }),
-          )
-          .timeout(const Duration(seconds: 12));
-
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
-      if (response.statusCode >= 200 && response.statusCode < 300 && data['success'] == true) {
-        final token = data['data']['token'] as String;
-        final user = data['data']['user'] as Map<String, dynamic>;
-        await _saveSession(token, user);
-        return AuthResult(
-          success: true,
-          message: data['message'] ?? 'Login dengan Google berhasil.',
-          user: user,
-          token: token,
-        );
-      } else {
-        return AuthResult(
-          success: false,
-          message: data['message'] ?? 'Login Google gagal.',
-        );
-      }
-    } catch (e) {
-      debugPrint('[AuthService] Koneksi backend Google login gagal ($e). Menggunakan sesi lokal.');
-      final fallbackUser = <String, dynamic>{
-        'id': 8800 + (emailValue.hashCode.abs() % 1000),
-        'name': nameValue,
-        'username': emailValue.split('@').first,
-        'email': emailValue,
-        'phone': '+62 812 3366 2335',
-        'province': 'Jawa Timur',
-        'city': 'Kota Malang',
-        'address': 'Jl. Bareng menuju IPK 4, Malang, Jawa Timur',
-        'language': 'Indonesia (INA)',
-        'role': 'customer',
-        'auth_provider': 'google',
-      };
-      await _saveSession('offline_google_token_${DateTime.now().millisecondsSinceEpoch}', fallbackUser);
-      return AuthResult(
-        success: true,
-        message: 'Login Google berhasil! Selamat datang, $nameValue.',
-        user: fallbackUser,
-        token: 'offline_google_token',
+    if (email == null || email.trim().isEmpty || googleToken == null || googleToken.trim().isEmpty) {
+      return const AuthResult(
+        success: false,
+        message: 'Token dan email Google wajib diisi untuk login ke backend.',
       );
     }
+    return loginWithDirectToken(
+      provider: 'google',
+      token: googleToken,
+      email: email,
+      name: name,
+    );
   }
 
-  /// Login via Facebook OAuth / Facebook Login
   Future<AuthResult> loginWithFacebook({
     String? email,
     String? name,
     String? facebookToken,
   }) async {
-    final emailValue = email ?? 'narendra.fb@facebook.com';
-    final nameValue = name ?? 'Narendra Facebook';
-    final tokenValue = facebookToken ?? 'dev_facebook_token_${DateTime.now().millisecondsSinceEpoch}';
-
-    try {
-      final url = Uri.parse('${ApiConfig.baseUrl}/auth/facebook');
-      final response = await http
-          .post(
-            url,
-            headers: _buildHeaders(),
-            body: jsonEncode({
-              'facebook_token': tokenValue,
-              'email': emailValue,
-              'name': nameValue,
-            }),
-          )
-          .timeout(const Duration(seconds: 12));
-
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
-      if (response.statusCode >= 200 && response.statusCode < 300 && data['success'] == true) {
-        final token = data['data']['token'] as String;
-        final user = data['data']['user'] as Map<String, dynamic>;
-        await _saveSession(token, user);
-        return AuthResult(
-          success: true,
-          message: data['message'] ?? 'Login dengan Facebook berhasil.',
-          user: user,
-          token: token,
-        );
-      } else {
-        return AuthResult(
-          success: false,
-          message: data['message'] ?? 'Login Facebook gagal.',
-        );
-      }
-    } catch (e) {
-      debugPrint('[AuthService] Koneksi backend Facebook login gagal ($e). Menggunakan sesi lokal.');
-      final fallbackUser = <String, dynamic>{
-        'id': 7700 + (emailValue.hashCode.abs() % 1000),
-        'name': nameValue,
-        'username': emailValue.split('@').first,
-        'email': emailValue,
-        'phone': '+62 812 3366 2335',
-        'province': 'Jawa Timur',
-        'city': 'Kota Malang',
-        'address': 'Jl. Bareng menuju IPK 4, Malang, Jawa Timur',
-        'language': 'Indonesia (INA)',
-        'role': 'customer',
-        'auth_provider': 'facebook',
-      };
-      await _saveSession('offline_fb_token_${DateTime.now().millisecondsSinceEpoch}', fallbackUser);
-      return AuthResult(
-        success: true,
-        message: 'Login Facebook berhasil! Selamat datang, $nameValue.',
-        user: fallbackUser,
-        token: 'offline_fb_token',
+    if (email == null || email.trim().isEmpty || facebookToken == null || facebookToken.trim().isEmpty) {
+      return const AuthResult(
+        success: false,
+        message: 'Token dan email Facebook wajib diisi untuk login ke backend.',
       );
     }
+    return loginWithDirectToken(
+      provider: 'facebook',
+      token: facebookToken,
+      email: email,
+      name: name,
+    );
   }
 
-  /// Register akun baru
+  /// Register akun baru (role otomatis USER di backend)
   Future<AuthResult> register({
     required String name,
     required String email,
@@ -422,19 +337,22 @@ class AuthService extends ChangeNotifier {
               'email': email.trim(),
               'password': password,
               'confirm_password': confirmPassword ?? password,
-              'username': username?.trim(),
+              if (username != null && username.trim().isNotEmpty)
+                'username': username.trim(),
               'phone': phone?.trim() ?? '',
-              'province': province ?? '',
-              'city': city ?? '',
+              'province': province ?? 'Jawa Timur',
+              'city': city ?? 'Kota Malang',
               'address': address ?? '',
             }),
           )
           .timeout(const Duration(seconds: 12));
 
       final data = jsonDecode(response.body) as Map<String, dynamic>;
-      if (response.statusCode >= 200 && response.statusCode < 300 && data['success'] == true) {
+      if (response.statusCode >= 200 &&
+          response.statusCode < 300 &&
+          data['success'] == true) {
         final token = data['data']['token'] as String;
-        final user = data['data']['user'] as Map<String, dynamic>;
+        final user = Map<String, dynamic>.from(data['data']['user'] as Map);
         await _saveSession(token, user);
         return AuthResult(
           success: true,
@@ -442,12 +360,11 @@ class AuthService extends ChangeNotifier {
           user: user,
           token: token,
         );
-      } else {
-        return AuthResult(
-          success: false,
-          message: data['message'] ?? 'Registrasi gagal.',
-        );
       }
+      return AuthResult(
+        success: false,
+        message: data['message'] ?? 'Registrasi gagal.',
+      );
     } catch (e) {
       return AuthResult(
         success: false,
@@ -461,16 +378,20 @@ class AuthService extends ChangeNotifier {
     if (!isLoggedIn) return null;
     try {
       final url = Uri.parse('${ApiConfig.baseUrl}/auth/profile');
-      final response = await http.get(url, headers: _buildHeaders());
+      final response = await http
+          .get(url, headers: _buildHeaders())
+          .timeout(const Duration(seconds: 8));
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
         if (data['success'] == true && data['data'] != null) {
-          _currentUser = data['data'] as Map<String, dynamic>;
+          _currentUser = Map<String, dynamic>.from(data['data'] as Map);
           final prefs = await SharedPreferences.getInstance();
           await prefs.setString(_prefKeyUser, jsonEncode(_currentUser));
           notifyListeners();
           return _currentUser;
         }
+      } else if (response.statusCode == 401) {
+        await logout();
       }
     } catch (e) {
       debugPrint('[AuthService] fetchProfile error: $e');
@@ -478,7 +399,7 @@ class AuthService extends ChangeNotifier {
     return _currentUser;
   }
 
-  /// Perbarui profil pengguna (termasuk alamat dan koordinat map yang akurat)
+  /// Perbarui profil pengguna langsung ke backend
   Future<AuthResult> updateProfile({
     String? name,
     String? username,
@@ -492,70 +413,57 @@ class AuthService extends ChangeNotifier {
     double? latitude,
     double? longitude,
   }) async {
-    // Siapkan data lokal yang diupdate
-    final updatedData = Map<String, dynamic>.from(_currentUser ?? {});
-    if (name != null) updatedData['name'] = name;
-    if (username != null) updatedData['username'] = username;
-    if (email != null) updatedData['email'] = email;
-    if (avatarUrl != null) updatedData['avatar_url'] = avatarUrl;
-    if (phone != null) updatedData['phone'] = phone;
-    if (province != null) updatedData['province'] = province;
-    if (city != null) updatedData['city'] = city;
-    if (address != null) updatedData['address'] = address;
-    if (addressDetail != null) updatedData['address_detail'] = addressDetail;
-    if (latitude != null) updatedData['latitude'] = latitude;
-    if (longitude != null) updatedData['longitude'] = longitude;
-
-    try {
-      if (isLoggedIn) {
-        final url = Uri.parse('${ApiConfig.baseUrl}/auth/profile');
-        final bodyPayload = <String, dynamic>{};
-        if (name != null) bodyPayload['name'] = name;
-        if (username != null) bodyPayload['username'] = username;
-        if (email != null) bodyPayload['email'] = email;
-        if (avatarUrl != null) bodyPayload['avatar_url'] = avatarUrl;
-        if (phone != null) bodyPayload['phone'] = phone;
-        if (province != null) bodyPayload['province'] = province;
-        if (city != null) bodyPayload['city'] = city;
-        if (address != null) bodyPayload['address'] = address;
-        if (addressDetail != null) bodyPayload['address_detail'] = addressDetail;
-        if (latitude != null) bodyPayload['latitude'] = latitude;
-        if (longitude != null) bodyPayload['longitude'] = longitude;
-
-        final response = await http
-            .put(url, headers: _buildHeaders(), body: jsonEncode(bodyPayload))
-            .timeout(const Duration(seconds: 8));
-
-        if (response.statusCode >= 200 && response.statusCode < 300) {
-          final data = jsonDecode(response.body) as Map<String, dynamic>;
-          if (data['success'] == true && data['data'] != null) {
-            _currentUser = data['data'] as Map<String, dynamic>;
-            final prefs = await SharedPreferences.getInstance();
-            await prefs.setString(_prefKeyUser, jsonEncode(_currentUser));
-            notifyListeners();
-            return AuthResult(
-              success: true,
-              message: data['message'] ?? 'Profil berhasil diperbarui.',
-              user: _currentUser,
-            );
-          }
-        }
-      }
-    } catch (e) {
-      debugPrint('[AuthService] updateProfile online error: $e');
+    if (!isLoggedIn) {
+      return const AuthResult(
+        success: false,
+        message: 'Silakan login terlebih dahulu untuk memperbarui profil.',
+      );
     }
 
-    // Simpan secara lokal jika server offline atau mode guest
-    _currentUser = updatedData;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_prefKeyUser, jsonEncode(updatedData));
-    notifyListeners();
+    try {
+      final url = Uri.parse('${ApiConfig.baseUrl}/auth/profile');
+      final bodyPayload = <String, dynamic>{};
+      if (name != null) bodyPayload['name'] = name;
+      if (username != null) bodyPayload['username'] = username;
+      if (email != null) bodyPayload['email'] = email;
+      if (avatarUrl != null) bodyPayload['avatar_url'] = avatarUrl;
+      if (phone != null) bodyPayload['phone'] = phone;
+      if (province != null) bodyPayload['province'] = province;
+      if (city != null) bodyPayload['city'] = city;
+      if (address != null) bodyPayload['address'] = address;
+      if (addressDetail != null) bodyPayload['address_detail'] = addressDetail;
+      if (latitude != null) bodyPayload['latitude'] = latitude;
+      if (longitude != null) bodyPayload['longitude'] = longitude;
 
-    return AuthResult(
-      success: true,
-      message: 'Profil berhasil diperbarui.',
-      user: _currentUser,
-    );
+      final response = await http
+          .put(url, headers: _buildHeaders(), body: jsonEncode(bodyPayload))
+          .timeout(const Duration(seconds: 10));
+
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode >= 200 &&
+          response.statusCode < 300 &&
+          data['success'] == true &&
+          data['data'] != null) {
+        _currentUser = Map<String, dynamic>.from(data['data'] as Map);
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_prefKeyUser, jsonEncode(_currentUser));
+        notifyListeners();
+        return AuthResult(
+          success: true,
+          message: data['message'] ?? 'Profil berhasil diperbarui.',
+          user: _currentUser,
+        );
+      }
+      return AuthResult(
+        success: false,
+        message: data['message'] ?? 'Gagal memperbarui profil.',
+      );
+    } catch (e) {
+      return AuthResult(
+        success: false,
+        message: 'Koneksi ke server gagal saat menyimpan profil: $e',
+      );
+    }
   }
 
   /// Logout

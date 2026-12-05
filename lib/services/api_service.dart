@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/laundry_models.dart';
 import 'api_config.dart';
 
 class ApiException implements Exception {
@@ -28,21 +29,25 @@ class ApiService {
 
   static final ApiService instance = ApiService._();
   static const _tokenKey = 'sca_auth_token';
+  static const _userKey = 'sca_auth_user';
   static const _promoKey = 'sca_applied_promo';
-  // Base URL diambil dari ApiConfig agar otomatis memakai 10.0.2.2 di Android
-  // Emulator dan bisa diubah ke IP LAN lewat dialog konfigurasi server.
+
   static Uri get _baseUri {
     final root = ApiConfig.baseUrl.endsWith('/')
         ? ApiConfig.baseUrl
         : '${ApiConfig.baseUrl}/';
     return Uri.parse(root);
   }
+
   static const _timeout = Duration(seconds: 15);
 
   Future<String?> get token async =>
       (await SharedPreferences.getInstance()).getString(_tokenKey);
 
-  Future<bool> get hasSession async => (await token) != null;
+  Future<bool> get hasSession async {
+    final t = await token;
+    return t != null && t.isNotEmpty;
+  }
 
   Future<String?> get appliedPromoCode async =>
       (await SharedPreferences.getInstance()).getString(_promoKey);
@@ -59,6 +64,7 @@ class ApiService {
   Future<void> signOut() async {
     final preferences = await SharedPreferences.getInstance();
     await preferences.remove(_tokenKey);
+    await preferences.remove(_userKey);
   }
 
   Future<Map<String, dynamic>> register({
@@ -129,9 +135,13 @@ class ApiService {
     return _asMap(result['data']);
   }
 
-  Future<Map<String, dynamic>> fetchServices() async {
-    final result = await _request('GET', '/services');
-    return result;
+  Future<List<LaundryServiceModel>> fetchServices({bool activeOnly = true}) async {
+    final result = await _request(
+      'GET',
+      '/services',
+      query: activeOnly ? {'activeOnly': 'true'} : null,
+    );
+    return _asList(result['data']).map(LaundryServiceModel.fromJson).toList();
   }
 
   Future<Map<String, dynamic>> fetchOperatingHours() async {
@@ -144,8 +154,17 @@ class ApiService {
     return _asMap(result['data']);
   }
 
-  Future<Map<String, dynamic>> fetchPromos() async {
-    return _request('GET', '/promos');
+  Future<Map<String, dynamic>> fetchPromos({bool activeOnly = true}) async {
+    return _request(
+      'GET',
+      '/promos',
+      query: activeOnly ? {'activeOnly': 'true'} : null,
+    );
+  }
+
+  Future<List<PromoModel>> fetchPromoModels({bool activeOnly = true}) async {
+    final result = await fetchPromos(activeOnly: activeOnly);
+    return _asList(result['data']).map(PromoModel.fromJson).toList();
   }
 
   Future<Map<String, dynamic>> validatePromo(
@@ -155,8 +174,12 @@ class ApiService {
     final result = await _request(
       'POST',
       '/promos/validate',
-      body: {'code': code, 'order_amount': orderAmount},
-      authenticated: true,
+      body: {
+        'code': code,
+        'amount': orderAmount,
+        'order_amount': orderAmount,
+      },
+      authenticated: false,
     );
     return _asMap(result['data']);
   }
@@ -170,6 +193,14 @@ class ApiService {
     );
   }
 
+  Future<List<OrderModel>> fetchOrderModels({
+    String? status,
+    String? month,
+  }) async {
+    final rows = await fetchOrders(status: status, month: month);
+    return rows.map(OrderModel.fromJson).toList();
+  }
+
   Future<List<Map<String, dynamic>>> fetchOrders({
     String? status,
     String? month,
@@ -179,11 +210,21 @@ class ApiService {
       '/orders',
       query: {
         ...?(status != null && status != 'Semua' ? {'status': status} : null),
-        ...?(month == null ? null : {'month': month}),
+        ...?(month == null || month.isEmpty ? null : {'month': month}),
       },
       authenticated: true,
     );
-    return _asList(result['data']);
+    final data = result['data'];
+    if (data is Map && data['orders'] is List) {
+      return _asList(data['orders']);
+    }
+    return _asList(data);
+  }
+
+  Future<OrderModel?> fetchActiveOrderModel() async {
+    final map = await fetchActiveOrder();
+    if (map == null || map.isEmpty) return null;
+    return OrderModel.fromJson(map);
   }
 
   Future<Map<String, dynamic>?> fetchActiveOrder() async {
@@ -233,10 +274,12 @@ class ApiService {
   }
 
   Future<Map<String, dynamic>> fetchTracking(String orderCode) async {
+    final cleanCode = orderCode.replaceAll('#', '').trim();
+    final hasTok = await hasSession;
     final result = await _request(
       'GET',
-      '/tracking/${Uri.encodeComponent(orderCode)}',
-      authenticated: true,
+      '/tracking/${Uri.encodeComponent(cleanCode)}',
+      authenticated: hasTok,
     );
     return _asMap(result['data']);
   }
@@ -301,12 +344,19 @@ class ApiService {
   }) async {
     final uri = _baseUri
         .resolve(path.startsWith('/') ? path.substring(1) : path)
-        .replace(queryParameters: {..._baseUri.queryParameters, ...?query});
+        .replace(
+          queryParameters: {
+            ..._baseUri.queryParameters,
+            ...?query,
+          }.isEmpty
+              ? null
+              : {..._baseUri.queryParameters, ...?query},
+        );
     final headers = <String, String>{'Accept': 'application/json'};
     if (body != null) headers['Content-Type'] = 'application/json';
     if (authenticated) {
       final savedToken = await token;
-      if (savedToken == null) {
+      if (savedToken == null || savedToken.isEmpty) {
         throw const ApiException(
           'Sesi login tidak ditemukan. Silakan masuk kembali.',
           statusCode: 401,
@@ -327,13 +377,18 @@ class ApiService {
       if (decoded is! Map<String, dynamic>) {
         throw const ApiException('Format respons server tidak valid.');
       }
+      if (response.statusCode == 401 && authenticated) {
+        await signOut();
+      }
       if (response.statusCode < 200 ||
           response.statusCode >= 300 ||
-          decoded['success'] == false) {
+          decoded['success'] == false ||
+          decoded['status'] == 'error') {
         final message = decoded['message'] is String
             ? decoded['message'] as String
             : 'Permintaan gagal (${response.statusCode}).';
-        final field = decoded['field'] is String ? decoded['field'] as String : null;
+        final field =
+            decoded['field'] is String ? decoded['field'] as String : null;
         final errors = decoded['errors'] is Map
             ? Map<String, dynamic>.from(decoded['errors'] as Map)
             : null;
@@ -350,8 +405,8 @@ class ApiService {
     } on TimeoutException {
       throw const ApiException('Server terlalu lama merespons. Coba lagi.');
     } on http.ClientException {
-      throw const ApiException(
-        'Tidak dapat terhubung ke backend. Pastikan server aktif dan API_BASE_URL sesuai.',
+      throw ApiException(
+        'Tidak dapat terhubung ke backend (${ApiConfig.baseUrl}). Pastikan server aktif.',
       );
     } on FormatException {
       throw const ApiException(

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../constants/colors.dart';
+import '../models/laundry_models.dart';
+import '../services/api_service.dart';
 import '../services/auth_service.dart';
 import '../services/language_service.dart';
 import '../widgets/app_bottom_nav_bar.dart';
@@ -24,11 +26,14 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   final int _currentNavIndex = 2; // Center / Home Dashboard
+  OrderModel? _activeOrder;
+  bool _loadingOrder = false;
 
   @override
   void initState() {
     super.initState();
     AuthService.instance.addListener(_onAuthChanged);
+    _loadDashboardData();
   }
 
   @override
@@ -38,7 +43,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   void _onAuthChanged() {
-    if (mounted) setState(() {});
+    if (mounted) {
+      setState(() {});
+      _loadDashboardData();
+    }
+  }
+
+  Future<void> _loadDashboardData() async {
+    if (!await ApiService.instance.hasSession) {
+      if (mounted) setState(() => _activeOrder = null);
+      return;
+    }
+    if (mounted) setState(() => _loadingOrder = true);
+    try {
+      final order = await ApiService.instance.fetchActiveOrderModel();
+      if (mounted) {
+        setState(() {
+          _activeOrder = order;
+          _loadingOrder = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loadingOrder = false);
+    }
   }
 
   void _onNavTap(int index) {
@@ -72,7 +99,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   void _navigateToPesanan() {
     Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => const PesanLaundryScreen()));
+        .push(MaterialPageRoute(builder: (_) => const PesanLaundryScreen()))
+        .then((_) => _loadDashboardData());
   }
 
   void _navigateToPusatBantuan() {
@@ -81,8 +109,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   void _navigateToGpsTracking() {
+    final code = _activeOrder?.orderCode ?? 'ORD-8921';
     Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => const GpsTrackingScreen()));
+        .push(MaterialPageRoute(builder: (_) => GpsTrackingScreen(orderCode: code)))
+        .then((_) => _loadDashboardData());
   }
 
   void _navigateToInfoLayanan() {
@@ -277,11 +307,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
             // Scrollable Content
             Expanded(
-              child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(
-                  parent: BouncingScrollPhysics(),
-                ),
-                padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+              child: RefreshIndicator(
+                onRefresh: _loadDashboardData,
+                color: AppColors.primary,
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(
+                    parent: BouncingScrollPhysics(),
+                  ),
+                  padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -497,7 +530,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ),
                     const SizedBox(height: 12),
                     GestureDetector(
-                      onTap: _navigateToGpsTracking,
+                      onTap: _activeOrder != null ? _navigateToGpsTracking : _navigateToPesanan,
                       child: Container(
                         width: double.infinity,
                         padding: EdgeInsets.all(
@@ -518,93 +551,114 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             ),
                           ],
                         ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: (48.0 * scale).clamp(48.0, 56.0),
-                              height: (48.0 * scale).clamp(48.0, 56.0),
-                              decoration: BoxDecoration(
-                                color: AppColors.inputFill,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: const Center(
-                                child: Icon(
-                                  Icons.local_laundry_service_rounded,
-                                  color: AppColors.primary,
-                                  size: 26,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text(
-                                        'Order #SCA-2841',
-                                        style: TextStyle(
-                                          fontFamily: 'Poppins',
-                                          fontSize: (12.0 * scale).clamp(
-                                            12.0,
-                                            14.0,
-                                          ),
-                                          fontWeight: FontWeight.w700,
-                                          color: AppColors.textDark,
-                                        ),
-                                      ),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xFFE8F9EE),
-                                          borderRadius: BorderRadius.circular(
-                                            6,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          LanguageService.tr('dash_status_washing'),
-                                          style: const TextStyle(
-                                            fontFamily: 'Poppins',
-                                            fontSize: 9.5,
-                                            fontWeight: FontWeight.w600,
-                                            color: Color(0xFF0F7638),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
+                        child: _loadingOrder && _activeOrder == null
+                            ? const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 12),
+                                child: Center(
+                                  child: SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.2,
+                                      color: AppColors.primary,
+                                    ),
                                   ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    LanguageService.text(
-                                      'Cuci Komplit • 3.5 Kg • Estimasi 16.00 WIB',
-                                      'Complete Wash • 3.5 Kg • Est. 16.00 WIB',
+                                ),
+                              )
+                            : Row(
+                                children: [
+                                  Container(
+                                    width: (48.0 * scale).clamp(48.0, 56.0),
+                                    height: (48.0 * scale).clamp(48.0, 56.0),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.inputFill,
+                                      borderRadius: BorderRadius.circular(12),
                                     ),
-                                    style: TextStyle(
-                                      fontFamily: 'Poppins',
-                                      fontSize: (10.5 * scale).clamp(
-                                        10.5,
-                                        12.0,
+                                    child: const Center(
+                                      child: Icon(
+                                        Icons.local_laundry_service_rounded,
+                                        color: AppColors.primary,
+                                        size: 26,
                                       ),
-                                      color: AppColors.textMuted,
                                     ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            Text(
+                                              _activeOrder != null
+                                                  ? 'Order #${_activeOrder!.orderCode}'
+                                                  : LanguageService.text(
+                                                      'Belum Ada Pesanan Aktif',
+                                                      'No Active Orders',
+                                                    ),
+                                              style: TextStyle(
+                                                fontFamily: 'Poppins',
+                                                fontSize: (12.0 * scale).clamp(
+                                                  12.0,
+                                                  14.0,
+                                                ),
+                                                fontWeight: FontWeight.w700,
+                                                color: AppColors.textDark,
+                                              ),
+                                            ),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(
+                                                horizontal: 8,
+                                                vertical: 2,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFFE8F9EE),
+                                                borderRadius: BorderRadius.circular(
+                                                  6,
+                                                ),
+                                              ),
+                                              child: Text(
+                                                _activeOrder?.status ??
+                                                    LanguageService.text('Pesan', 'Order'),
+                                                style: const TextStyle(
+                                                  fontFamily: 'Poppins',
+                                                  fontSize: 9.5,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: Color(0xFF0F7638),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          _activeOrder?.summaryText ??
+                                              LanguageService.text(
+                                                'Tap untuk mulai memesan layanan laundry',
+                                                'Tap to start ordering laundry services',
+                                              ),
+                                          style: TextStyle(
+                                            fontFamily: 'Poppins',
+                                            fontSize: (10.5 * scale).clamp(
+                                              10.5,
+                                              12.0,
+                                            ),
+                                            color: AppColors.textMuted,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  const Icon(
+                                    Icons.arrow_forward_ios_rounded,
+                                    size: 14,
+                                    color: AppColors.textMuted,
                                   ),
                                 ],
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            const Icon(
-                              Icons.arrow_forward_ios_rounded,
-                              size: 14,
-                              color: AppColors.textMuted,
-                            ),
-                          ],
-                        ),
                       ),
                     ),
                     SizedBox(height: (screenHeight * 0.024).clamp(18.0, 26.0)),
@@ -752,6 +806,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     const SizedBox(height: 24),
                   ],
                 ),
+              ),
               ),
             ),
 

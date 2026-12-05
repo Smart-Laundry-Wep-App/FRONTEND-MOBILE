@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../constants/colors.dart';
+import '../models/laundry_models.dart';
 import '../services/api_service.dart';
 import '../services/language_service.dart';
 import '../widgets/custom_icons.dart';
@@ -14,7 +15,11 @@ import 'midtrans_webview_screen.dart';
 enum WeighingMethod { self, store }
 
 class LaundryOrderDraft {
+  String? serviceId;
   String service = 'Cuci Kering';
+  String? unitOverride;
+  int? priceOverride;
+  int? estimatedHoursOverride;
   bool delivery = false;
   WeighingMethod weighingMethod = WeighingMethod.self;
   double quantity = 1.0;
@@ -33,30 +38,48 @@ class LaundryOrderDraft {
       : LanguageService.text('Timbang Sendiri', 'Self Weigh');
 
   bool get isKiloService =>
-      service == 'Cuci Kering' || service == 'Cuci Express';
-  String get unit => isKiloService ? 'kg' : 'pcs';
+      unitOverride == 'kg' ||
+      service == 'Cuci Kering' ||
+      service == 'Cuci Express' ||
+      service.toLowerCase().contains('setrika') ||
+      service.toLowerCase().contains('kiloan');
+  String get unit => unitOverride ?? (isKiloService ? 'kg' : 'pcs');
 
-  String get estimatedDurationLabel => switch (service) {
-    'Cuci Express' => LanguageService.text('Estimasi 6 Jam', 'Est. 6 Hours'),
-    'Cuci Kering' => LanguageService.text('Estimasi 2 Hari', 'Est. 2 Days'),
-    'Cuci Selimut' ||
-    'Cuci Bed Cover' ||
-    'Cuci Boneka' ||
-    'Cuci Sepatu' => LanguageService.text('Estimasi 2-3 Hari', 'Est. 2-3 Days'),
-    'Wenter Pakaian' => LanguageService.text('Estimasi 3 Hari', 'Est. 3 Days'),
-    _ => LanguageService.text('Estimasi 2 Hari', 'Est. 2 Days'),
-  };
+  String get estimatedDurationLabel {
+    if (estimatedHoursOverride != null) {
+      if (estimatedHoursOverride! < 24) {
+        return LanguageService.text(
+          'Estimasi $estimatedHoursOverride Jam',
+          'Est. $estimatedHoursOverride Hours',
+        );
+      }
+      final days = (estimatedHoursOverride! / 24).ceil();
+      return LanguageService.text('Estimasi $days Hari', 'Est. $days Days');
+    }
+    return switch (service) {
+      'Cuci Express' => LanguageService.text('Estimasi 6 Jam', 'Est. 6 Hours'),
+      'Cuci Kering' => LanguageService.text('Estimasi 2 Hari', 'Est. 2 Days'),
+      'Cuci Selimut' ||
+      'Cuci Bed Cover' ||
+      'Cuci Boneka' ||
+      'Cuci Sepatu' => LanguageService.text('Estimasi 2-3 Hari', 'Est. 2-3 Days'),
+      'Wenter Pakaian' => LanguageService.text('Estimasi 3 Hari', 'Est. 3 Days'),
+      _ => LanguageService.text('Estimasi 2 Hari', 'Est. 2 Days'),
+    };
+  }
 
-  int get pricePerUnit => switch (service) {
-    'Cuci Kering' => 10000,
-    'Cuci Express' => 15000,
-    'Cuci Selimut' => 25000,
-    'Cuci Bed Cover' => 35000,
-    'Cuci Boneka' => 20000,
-    'Cuci Sepatu' => 30000,
-    'Wenter Pakaian' => 25000,
-    _ => 10000,
-  };
+  int get pricePerUnit =>
+      priceOverride ??
+      switch (service) {
+        'Cuci Kering' => 10000,
+        'Cuci Express' => 15000,
+        'Cuci Selimut' => 25000,
+        'Cuci Bed Cover' => 35000,
+        'Cuci Boneka' => 20000,
+        'Cuci Sepatu' => 30000,
+        'Wenter Pakaian' => 25000,
+        _ => 10000,
+      };
 
   String get quantityLabel {
     // Tampilkan format desimal rapi (misal 1.2 kg atau 1 kg jika bulat)
@@ -103,64 +126,140 @@ class OrderServiceSelectionScreen extends StatefulWidget {
 
 class _OrderServiceSelectionScreenState
     extends State<OrderServiceSelectionScreen> {
-  List<({String name, String label, String description})> get _services => [
-    (
-      name: 'Cuci Kering',
-      label: LanguageService.text('Cuci Kering', 'Dry Wash'),
-      description: LanguageService.text(
-        'Pakaian bersih dan kering, siap digunakan.',
-        'Clean and dry clothes, ready to wear.',
+  List<LaundryServiceModel>? _apiServices;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadServicesFromBackend();
+  }
+
+  Future<void> _loadServicesFromBackend() async {
+    try {
+      final list = await ApiService.instance.fetchServices(activeOnly: true);
+      if (mounted && list.isNotEmpty) {
+        setState(() {
+          _apiServices = list;
+          final current = list.where((s) => s.name == widget.order.service).firstOrNull;
+          if (current != null) {
+            widget.order.serviceId = current.id;
+            widget.order.unitOverride = current.unit;
+            widget.order.priceOverride = current.price;
+            widget.order.estimatedHoursOverride = current.estimatedHours;
+          }
+        });
+      }
+    } catch (_) {
+      // Gunakan daftar default bila backend belum aktif (termasuk saat widget test)
+    }
+  }
+
+  List<({String? id, String name, String label, String description, String? unit, int? price, int? hours})> get _services {
+    final rows = _apiServices;
+    if (rows != null && rows.isNotEmpty) {
+      return rows
+          .map(
+            (s) => (
+              id: s.id,
+              name: s.name,
+              label: s.name,
+              description: s.description.isNotEmpty
+                  ? s.description
+                  : '${s.category} • Rp ${s.price}/${s.unit}',
+              unit: s.unit,
+              price: s.price,
+              hours: s.estimatedHours,
+            ),
+          )
+          .toList();
+    }
+    return [
+      (
+        id: null,
+        name: 'Cuci Kering',
+        label: LanguageService.text('Cuci Kering', 'Dry Wash'),
+        description: LanguageService.text(
+          'Pakaian bersih dan kering, siap digunakan.',
+          'Clean and dry clothes, ready to wear.',
+        ),
+        unit: 'kg',
+        price: 10000,
+        hours: 48,
       ),
-    ),
-    (
-      name: 'Cuci Express',
-      label: LanguageService.text('Cuci Express', 'Express Wash'),
-      description: LanguageService.text(
-        'Laundry cepat untuk kebutuhan mendesak.',
-        'Fast laundry for urgent needs.',
+      (
+        id: null,
+        name: 'Cuci Express',
+        label: LanguageService.text('Cuci Express', 'Express Wash'),
+        description: LanguageService.text(
+          'Laundry cepat untuk kebutuhan mendesak.',
+          'Fast laundry for urgent needs.',
+        ),
+        unit: 'kg',
+        price: 15000,
+        hours: 6,
       ),
-    ),
-    (
-      name: 'Cuci Selimut',
-      label: LanguageService.text('Cuci Selimut', 'Blanket Wash'),
-      description: LanguageService.text(
-        'Selimut bersih, lembut, dan nyaman.',
-        'Clean, soft, and comfortable blankets.',
+      (
+        id: null,
+        name: 'Cuci Selimut',
+        label: LanguageService.text('Cuci Selimut', 'Blanket Wash'),
+        description: LanguageService.text(
+          'Selimut bersih, lembut, dan nyaman.',
+          'Clean, soft, and comfortable blankets.',
+        ),
+        unit: 'pcs',
+        price: 25000,
+        hours: 48,
       ),
-    ),
-    (
-      name: 'Cuci Bed Cover',
-      label: LanguageService.text('Cuci Bed Cover', 'Bed Cover Wash'),
-      description: LanguageService.text(
-        'Perlengkapan tidur bersih dan segar.',
-        'Clean and fresh bedding.',
+      (
+        id: null,
+        name: 'Cuci Bed Cover',
+        label: LanguageService.text('Cuci Bed Cover', 'Bed Cover Wash'),
+        description: LanguageService.text(
+          'Perlengkapan tidur bersih dan segar.',
+          'Clean and fresh bedding.',
+        ),
+        unit: 'pcs',
+        price: 35000,
+        hours: 48,
       ),
-    ),
-    (
-      name: 'Cuci Boneka',
-      label: LanguageService.text('Cuci Boneka', 'Plush Toy Wash'),
-      description: LanguageService.text(
-        'Boneka bersih dan nyaman dipeluk.',
-        'Clean and huggable plush toys.',
+      (
+        id: null,
+        name: 'Cuci Boneka',
+        label: LanguageService.text('Cuci Boneka', 'Plush Toy Wash'),
+        description: LanguageService.text(
+          'Boneka bersih dan nyaman dipeluk.',
+          'Clean and huggable plush toys.',
+        ),
+        unit: 'pcs',
+        price: 20000,
+        hours: 48,
       ),
-    ),
-    (
-      name: 'Cuci Sepatu',
-      label: LanguageService.text('Cuci Sepatu', 'Shoe Wash'),
-      description: LanguageService.text(
-        'Sepatu bersih dengan perawatan tepat.',
-        'Clean shoes with proper care.',
+      (
+        id: null,
+        name: 'Cuci Sepatu',
+        label: LanguageService.text('Cuci Sepatu', 'Shoe Wash'),
+        description: LanguageService.text(
+          'Sepatu bersih dengan perawatan tepat.',
+          'Clean shoes with proper care.',
+        ),
+        unit: 'pasang',
+        price: 30000,
+        hours: 48,
       ),
-    ),
-    (
-      name: 'Wenter Pakaian',
-      label: LanguageService.text('Wenter Pakaian', 'Fabric Dyeing'),
-      description: LanguageService.text(
-        'Segarkan warna pakaian favoritmu.',
-        'Refresh the color of your favorite clothes.',
+      (
+        id: null,
+        name: 'Wenter Pakaian',
+        label: LanguageService.text('Wenter Pakaian', 'Fabric Dyeing'),
+        description: LanguageService.text(
+          'Segarkan warna pakaian favoritmu.',
+          'Refresh the color of your favorite clothes.',
+        ),
+        unit: 'pcs',
+        price: 25000,
+        hours: 72,
       ),
-    ),
-  ];
+    ];
+  }
 
   void _continue() {
     Navigator.of(context).push(
@@ -208,7 +307,7 @@ class _OrderServiceSelectionScreenState
 
   Widget _buildServiceCard(
     int index,
-    ({String name, String label, String description}) service,
+    ({String? id, String name, String label, String description, String? unit, int? price, int? hours}) service,
   ) {
     final selected = widget.order.service == service.name;
     final foregroundColor = selected ? Colors.white : AppColors.primary;
@@ -218,7 +317,13 @@ class _OrderServiceSelectionScreenState
       color: selected ? AppColors.primary : Colors.white,
       borderRadius: BorderRadius.circular(9),
       child: InkWell(
-        onTap: () => setState(() => widget.order.service = service.name),
+        onTap: () => setState(() {
+          widget.order.serviceId = service.id;
+          widget.order.service = service.name;
+          widget.order.unitOverride = service.unit;
+          widget.order.priceOverride = service.price;
+          widget.order.estimatedHoursOverride = service.hours;
+        }),
         borderRadius: BorderRadius.circular(9),
         child: Container(
           height: 56,
@@ -907,7 +1012,9 @@ class _OrderConfirmationScreenState extends State<OrderConfirmationScreen> {
             '${date.month.toString().padLeft(2, '0')}-'
             '${date.day.toString().padLeft(2, '0')}';
 
+        final promoCode = await ApiService.instance.appliedPromoCode;
         final created = await ApiService.instance.createOrder({
+          if (widget.order.serviceId != null) 'service_id': widget.order.serviceId,
           'service_name': widget.order.service,
           'delivery': widget.order.delivery,
           'category_type':
@@ -917,6 +1024,7 @@ class _OrderConfirmationScreenState extends State<OrderConfirmationScreen> {
           'pickup_date': pickupDate,
           'pickup_time': widget.order.pickupTime,
           'payment_method': widget.order.paymentMethod.toUpperCase(),
+          if (promoCode != null && promoCode.isNotEmpty) 'promo_code': promoCode,
         });
 
         final code = created['order_code'] as String?;
@@ -1154,7 +1262,9 @@ class _OrderPaymentScreenState extends State<OrderPaymentScreen> {
         '${date.month.toString().padLeft(2, '0')}-'
         '${date.day.toString().padLeft(2, '0')}';
 
+    final promoCode = await ApiService.instance.appliedPromoCode;
     final created = await ApiService.instance.createOrder({
+      if (widget.order.serviceId != null) 'service_id': widget.order.serviceId,
       'service_name': widget.order.service,
       'delivery': widget.order.delivery,
       'category_type': widget.order.delivery ? 'delivery' : 'pickup_outlet',
@@ -1163,6 +1273,7 @@ class _OrderPaymentScreenState extends State<OrderPaymentScreen> {
       'pickup_date': pickupDate,
       'pickup_time': widget.order.pickupTime,
       'payment_method': _paymentMethod,
+      if (promoCode != null && promoCode.isNotEmpty) 'promo_code': promoCode,
     });
 
     final code = created['order_code'] as String?;

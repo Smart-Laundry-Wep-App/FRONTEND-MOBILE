@@ -119,7 +119,6 @@ class _PromoScreenState extends State<PromoScreen>
   }
 
   Future<void> _loadPromos() async {
-    if (!await ApiService.instance.hasSession) return;
     try {
       final appliedCode = await ApiService.instance.appliedPromoCode;
       final response = await ApiService.instance.fetchPromos();
@@ -132,26 +131,26 @@ class _PromoScreenState extends State<PromoScreen>
       ];
       setState(() {
         _appliedPromoCode = appliedCode;
-        _apiPromos = rows.take(3).whereType<Map>().toList().asMap().entries.map(
+        _apiPromos = rows.whereType<Map>().toList().asMap().entries.map(
           (entry) {
             final promo = entry.value;
             return PromoItemData(
-              code: '${promo['code']}',
+              code: '${promo['code'] ?? ''}',
               icon: Icon(
                 icons[entry.key % icons.length],
                 color: AppColors.primary,
                 size: 22,
               ),
-              title: '${promo['title']}',
-              promoTitle: '${promo['promoTitle']}',
-              validity: '${promo['validity']}',
+              title: '${promo['description'] ?? promo['title'] ?? ''}',
+              promoTitle: '${promo['promoTitle'] ?? promo['title'] ?? ''}',
+              validity: '${promo['validity'] ?? promo['validUntil'] ?? 'Syarat & Ketentuan Berlaku'}',
             );
           },
         ).toList();
       });
     } on ApiException catch (error) {
       if (mounted) _showFeedback(error.message);
-    }
+    } catch (_) {}
   }
 
   void _onVoucherChanged() {
