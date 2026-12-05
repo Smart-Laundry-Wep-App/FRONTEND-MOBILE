@@ -20,6 +20,8 @@ class LaundryOrderDraft {
   String? unitOverride;
   int? priceOverride;
   int? estimatedHoursOverride;
+  int discountAmount = 0;
+  String? promoCode;
   bool delivery = false;
   WeighingMethod weighingMethod = WeighingMethod.self;
   double quantity = 1.0;
@@ -93,7 +95,8 @@ class LaundryOrderDraft {
       ? LanguageService.text('Berat Total', 'Total Weight')
       : LanguageService.text('Jumlah Item', 'Item Count');
   String get priceLabel => 'Rp ${_formatCurrency(pricePerUnit)}/$unit';
-  int get total => (quantity * pricePerUnit).round();
+  int get subtotal => (quantity * pricePerUnit).round();
+  int get total => (subtotal - discountAmount).clamp(0, subtotal);
 
   String get localizedServiceName {
     if (!LanguageService.instance.isEnglish) return service;
@@ -1071,7 +1074,8 @@ class _OrderConfirmationScreenState extends State<OrderConfirmationScreen> {
   @override
   Widget build(BuildContext context) {
     final order = widget.order;
-    final isStore = order.isStoreWeighing;
+    final awaitingWeight =
+        order.isStoreWeighing && (order.orderCode == null || order.quantity <= 0);
 
     return ListenableBuilder(
       listenable: LanguageService.instance,
@@ -1082,12 +1086,12 @@ class _OrderConfirmationScreenState extends State<OrderConfirmationScreen> {
             'Order Confirmation',
           ),
           bottom: _ContinueButton(
-            label: isStore
+            label: awaitingWeight
                 ? (_submitting
                     ? LanguageService.text('Memproses...', 'Processing...')
                     : LanguageService.text('Buat Pesanan', 'Place Order'))
                 : LanguageService.text('Bayar Sekarang', 'Pay Now'),
-            onPressed: isStore
+            onPressed: awaitingWeight
                 ? (_submitting ? null : _placeStoreWeighingOrder)
                 : () {
                     Navigator.of(context).push(
@@ -1138,7 +1142,7 @@ class _OrderConfirmationScreenState extends State<OrderConfirmationScreen> {
                 ),
                 _SummaryRow(
                   order.quantitySummaryLabel,
-                  isStore
+                  awaitingWeight
                       ? LanguageService.text(
                           'Dihitung petugas',
                           'Calculated by staff',
@@ -1147,7 +1151,7 @@ class _OrderConfirmationScreenState extends State<OrderConfirmationScreen> {
                 ),
                 _SummaryRow(
                   LanguageService.text('Total harga', 'Total price'),
-                  isStore
+                  awaitingWeight
                       ? LanguageService.text(
                           'Setelah ditimbang',
                           'After weighing',
@@ -1176,7 +1180,7 @@ class _OrderConfirmationScreenState extends State<OrderConfirmationScreen> {
                 const SizedBox(height: 20),
                 _outlinedSummaryRow(
                   'Total',
-                  isStore
+                  awaitingWeight
                       ? LanguageService.text(
                           'Setelah ditimbang',
                           'After weighing',
@@ -1185,7 +1189,7 @@ class _OrderConfirmationScreenState extends State<OrderConfirmationScreen> {
                 ),
                 const SizedBox(height: 18),
                 _outlinedSummaryRow(
-                  isStore
+                  awaitingWeight
                       ? LanguageService.text(
                           'Menunggu Penimbangan',
                           'Awaiting Weighing',
@@ -1196,6 +1200,283 @@ class _OrderConfirmationScreenState extends State<OrderConfirmationScreen> {
               ],
             ),
           ),
+        );
+      },
+    );
+  }
+}
+
+/// Layar Rincian Harga Hasil Timbangan Toko sebelum masuk ke pembayaran Midtrans.
+class StoreWeighingInvoiceScreen extends StatefulWidget {
+  const StoreWeighingInvoiceScreen({
+    super.key,
+    required this.orderCode,
+    this.initialOrder,
+  });
+
+  final String orderCode;
+  final OrderModel? initialOrder;
+
+  @override
+  State<StoreWeighingInvoiceScreen> createState() =>
+      _StoreWeighingInvoiceScreenState();
+}
+
+class _StoreWeighingInvoiceScreenState
+    extends State<StoreWeighingInvoiceScreen> {
+  OrderModel? _order;
+  bool _loading = true;
+  String? _error;
+  String _selectedMethod = 'QRIS';
+
+  static const _methods = ['QRIS', 'GOPAY', 'DANA', 'SHOPEEPAY', 'OVO'];
+
+  @override
+  void initState() {
+    super.initState();
+    _order = widget.initialOrder;
+    if (_order != null && _methods.contains(_order!.paymentMethod.toUpperCase())) {
+      _selectedMethod = _order!.paymentMethod.toUpperCase();
+    }
+    _refreshOrder();
+  }
+
+  Future<void> _refreshOrder() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final raw = await ApiService.instance.fetchOrder(widget.orderCode);
+      if (!mounted) return;
+      final fetched = OrderModel.fromJson(raw);
+      setState(() {
+        _order = fetched;
+        if (_methods.contains(fetched.paymentMethod.toUpperCase())) {
+          _selectedMethod = fetched.paymentMethod.toUpperCase();
+        }
+        _loading = false;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        if (_order == null) _error = e.message;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        if (_order == null) _error = e.toString();
+      });
+    }
+  }
+
+  void _proceedToPayment() {
+    final ord = _order;
+    if (ord == null || ord.totalAmount <= 0) return;
+
+    final draft = LaundryOrderDraft()
+      ..orderCode = ord.orderCode
+      ..service = ord.serviceName
+      ..unitOverride = ord.unit
+      ..priceOverride = ord.pricePerUnit > 0 ? ord.pricePerUnit : null
+      ..quantity = ord.quantity
+      ..discountAmount = ord.discountAmount
+      ..promoCode = ord.promoCode
+      ..delivery = ord.delivery
+      ..weighingMethod = ord.weighingMethod == 'store'
+          ? WeighingMethod.store
+          : WeighingMethod.self
+      ..paymentMethod = _selectedMethod;
+
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => OrderPaymentScreen(order: draft)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ord = _order;
+    final qtyText = ord == null
+        ? '-'
+        : '${ord.quantity % 1 == 0 ? ord.quantity.toInt() : ord.quantity.toStringAsFixed(1)} ${ord.unit}';
+
+    return ListenableBuilder(
+      listenable: LanguageService.instance,
+      builder: (context, _) {
+        return _OrderPage(
+          title: LanguageService.text('Detail Tagihan', 'Invoice Details'),
+          bottom: _ContinueButton(
+            label: LanguageService.text(
+              'Lanjut ke Pembayaran',
+              'Proceed to Payment',
+            ),
+            onPressed: (ord != null && ord.totalAmount > 0 && !_loading)
+                ? _proceedToPayment
+                : null,
+          ),
+          child: _loading && ord == null
+              ? const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 48),
+                  child: Center(
+                    child: CircularProgressIndicator(color: AppColors.primary),
+                  ),
+                )
+              : _error != null && ord == null
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 32),
+                      child: Column(
+                        children: [
+                          Text(
+                            _error!,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontFamily: 'Poppins',
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          ElevatedButton(
+                            onPressed: _refreshOrder,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.primary,
+                              foregroundColor: Colors.white,
+                            ),
+                            child: Text(LanguageService.text('Coba Lagi', 'Retry')),
+                          ),
+                        ],
+                      ),
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(16),
+                          decoration: _cardDecoration(),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    LanguageService.text(
+                                      'Rincian Hasil Timbangan',
+                                      'Weighing Breakdown',
+                                    ),
+                                    style: const TextStyle(
+                                      fontFamily: 'Poppins',
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                  if (_loading)
+                                    const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: AppColors.primary,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 14),
+                              _SummaryRow(
+                                LanguageService.text('Kode Pesanan', 'Order Code'),
+                                '#${ord!.orderCode}',
+                              ),
+                              _SummaryRow(
+                                LanguageService.text('Layanan', 'Service'),
+                                ord.serviceName,
+                              ),
+                              _SummaryRow(
+                                LanguageService.text('Metode Timbang', 'Weighing'),
+                                ord.weighingMethod == 'store'
+                                    ? LanguageService.text('Timbang di Toko', 'Weigh at Store')
+                                    : LanguageService.text('Timbang Sendiri', 'Self Weigh'),
+                              ),
+                              _SummaryRow(
+                                LanguageService.text('Berat / Jumlah Aktual', 'Actual Weight / Qty'),
+                                qtyText,
+                              ),
+                              _SummaryRow(
+                                LanguageService.text('Tarif Satuan', 'Unit Price'),
+                                'Rp ${_formatCurrency(ord.pricePerUnit)}/${ord.unit}',
+                              ),
+                              _SummaryRow(
+                                'Subtotal ($qtyText)',
+                                'Rp ${_formatCurrency(ord.subtotal > 0 ? ord.subtotal : ord.totalAmount)}',
+                              ),
+                              if (ord.discountAmount > 0)
+                                _SummaryRow(
+                                  '${LanguageService.text('Diskon Promo', 'Promo Discount')}${ord.promoCode != null ? ' (${ord.promoCode})' : ''}',
+                                  '- Rp ${_formatCurrency(ord.discountAmount)}',
+                                ),
+                              _SummaryRow(
+                                LanguageService.text('Ongkir', 'Shipping'),
+                                'Free',
+                              ),
+                              const SizedBox(height: 14),
+                              _outlinedSummaryRow(
+                                LanguageService.text('Total Pembayaran', 'Total Payment'),
+                                'Rp ${_formatCurrency(ord.totalAmount)}',
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(16),
+                          decoration: _cardDecoration(),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                LanguageService.text(
+                                  'Pilih Metode Pembayaran',
+                                  'Select Payment Method',
+                                ),
+                                style: const TextStyle(
+                                  fontFamily: 'Poppins',
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: _methods.map((m) {
+                                  final selected = _selectedMethod == m;
+                                  return ChoiceChip(
+                                    label: Text(
+                                      m,
+                                      style: TextStyle(
+                                        fontFamily: 'Poppins',
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: selected ? Colors.white : AppColors.primary,
+                                      ),
+                                    ),
+                                    selected: selected,
+                                    selectedColor: AppColors.primary,
+                                    backgroundColor: Colors.white,
+                                    side: const BorderSide(color: AppColors.primary),
+                                    onSelected: (_) => setState(() => _selectedMethod = m),
+                                  );
+                                }).toList(),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
         );
       },
     );
@@ -1472,6 +1753,56 @@ class _OrderPaymentScreenState extends State<OrderPaymentScreen> {
           ),
           child: Column(
             children: [
+              if (widget.order.total > 0) ...[
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFFDCE3F1)),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            widget.order.orderCode != null
+                                ? '#${widget.order.orderCode} • $_paymentMethod'
+                                : '${widget.order.service} • $_paymentMethod',
+                            style: const TextStyle(
+                              fontFamily: 'Poppins',
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                          Text(
+                            '${widget.order.quantityLabel} × Rp ${_formatCurrency(widget.order.pricePerUnit)}',
+                            style: const TextStyle(
+                              fontFamily: 'Poppins',
+                              fontSize: 11,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                      Text(
+                        'Rp ${_formatCurrency(widget.order.total)}',
+                        style: const TextStyle(
+                          fontFamily: 'Poppins',
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               ElevatedButton(
                 onPressed: _checking ? null : () => _checkStatus(),
                 style: ElevatedButton.styleFrom(

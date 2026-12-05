@@ -164,14 +164,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('EN'), findsOneWidget);
 
-    await tester.tap(find.text('Kelola Notifikasi'));
+    await tester.tap(find.text('Manage Notifications'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Notifikasi'), findsOneWidget);
-    expect(find.text('Umum'), findsOneWidget);
-    expect(find.text('Pembaruan Sistem dan Layanan'), findsOneWidget);
-    expect(find.text('Lainnya'), findsOneWidget);
-    expect(find.text('Permintaan Pembayaran'), findsOneWidget);
+    expect(find.text('Notifications'), findsOneWidget);
+    expect(find.text('General'), findsOneWidget);
+    expect(find.text('System & Service Updates'), findsOneWidget);
+    expect(find.text('Others'), findsOneWidget);
+    expect(find.text('Payment Requests'), findsOneWidget);
 
     final firstSwitch = tester.getRect(
       find.byKey(const Key('notification-switch-Pembaruan Aplikasi')),
@@ -186,7 +186,7 @@ void main() {
     await tester.tap(find.byKey(const Key('notification-back')));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Kelola Notifikasi'));
+    await tester.tap(find.text('Manage Notifications'));
     await tester.pumpAndSettle();
     expect(
       tester
@@ -198,21 +198,23 @@ void main() {
 
     await tester.tap(find.byKey(const Key('notification-back')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Edit Profil dan Informasi'));
-    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit Profile & Information'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.text('Edit Profil'), findsOneWidget);
+    expect(find.text('Edit Profile'), findsOneWidget);
     expect(find.text('Username'), findsOneWidget);
-    expect(find.text('Provinsi'), findsOneWidget);
-    expect(find.text('Kota atau Kabupaten'), findsOneWidget);
-    expect(find.text('Alamat'), findsOneWidget);
+    expect(find.text('Province'), findsOneWidget);
+    expect(find.text('City / Regency'), findsOneWidget);
+    expect(find.text('Full Address'), findsOneWidget);
 
     await tester.enterText(
       find.byKey(const Key('profile-name')),
       'Ardhiva Riyo',
     );
-    await tester.tap(find.text('Simpan'));
-    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text('Ardhiva Riyo'), findsOneWidget);
   });

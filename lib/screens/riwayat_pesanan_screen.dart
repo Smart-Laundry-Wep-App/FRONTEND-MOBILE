@@ -202,20 +202,27 @@ class _RiwayatPesananScreenState extends State<RiwayatPesananScreen> {
     );
   }
 
-  void _openPaymentForOrder(OrderModel order) {
-    final draft = LaundryOrderDraft()
-      ..service = order.serviceName
-      ..delivery = order.delivery
-      ..weighingMethod =
-          order.weighingMethod == 'store' ? WeighingMethod.store : WeighingMethod.self
-      ..quantity = order.quantity > 0 ? order.quantity : 1.0
-      ..unitOverride = order.unit
-      ..priceOverride = order.pricePerUnit > 0 ? order.pricePerUnit : null
-      ..paymentMethod = order.paymentMethod
-      ..orderCode = order.orderCode;
+  String _formatRupiah(int amount) {
+    final digits = amount.toString();
+    final buf = StringBuffer();
+    for (var i = 0; i < digits.length; i++) {
+      final fromRight = digits.length - i;
+      buf.write(digits[i]);
+      if (fromRight > 1 && fromRight % 3 == 1) buf.write('.');
+    }
+    return 'Rp $buf';
+  }
 
+  void _openPaymentForOrder(OrderModel order) {
     Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => OrderPaymentScreen(order: draft)))
+        .push(
+          MaterialPageRoute(
+            builder: (_) => StoreWeighingInvoiceScreen(
+              orderCode: order.orderCode,
+              initialOrder: order,
+            ),
+          ),
+        )
         .then((_) => _loadOrders());
   }
 
@@ -543,7 +550,9 @@ class _RiwayatPesananScreenState extends State<RiwayatPesananScreen> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${order.date} • ${order.paymentStatus}',
+                        order.totalAmount > 0
+                            ? '${order.date} • ${_formatRupiah(order.totalAmount)} • ${order.paymentStatus}'
+                            : '${order.date} • ${order.weighingMethod == 'store' ? LanguageService.text('Menunggu Penimbangan', 'Awaiting Weighing') : order.paymentStatus}',
                         style: TextStyle(
                           fontFamily: 'Poppins',
                           fontSize: (11.5 * scale).clamp(11.5, 13.0),

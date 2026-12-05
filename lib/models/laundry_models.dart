@@ -121,6 +121,9 @@ class OrderModel {
   final double quantity;
   final String unit;
   final int pricePerUnit;
+  final int subtotal;
+  final int discountAmount;
+  final String? promoCode;
   final int totalAmount;
   final String status;
   final String orderStatus;
@@ -148,6 +151,9 @@ class OrderModel {
     required this.quantity,
     required this.unit,
     required this.pricePerUnit,
+    required this.subtotal,
+    required this.discountAmount,
+    this.promoCode,
     required this.totalAmount,
     required this.status,
     required this.orderStatus,
@@ -199,6 +205,13 @@ class OrderModel {
           : ((json['price_per_unit'] is num)
               ? (json['price_per_unit'] as num).round()
               : 0),
+      subtotal: (json['subtotal'] is num)
+          ? (json['subtotal'] as num).round()
+          : ((json['totalAmount'] is num) ? (json['totalAmount'] as num).round() : 0),
+      discountAmount: (json['discountAmount'] is num)
+          ? (json['discountAmount'] as num).round()
+          : 0,
+      promoCode: json['promo_code'] as String?,
       totalAmount: (json['totalAmount'] is num)
           ? (json['totalAmount'] as num).round()
           : ((json['total_price'] is num)

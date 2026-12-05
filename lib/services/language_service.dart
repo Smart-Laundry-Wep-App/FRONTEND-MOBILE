@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'auth_service.dart';
-
 class LanguageService extends ChangeNotifier {
   LanguageService._();
   static final LanguageService instance = LanguageService._();

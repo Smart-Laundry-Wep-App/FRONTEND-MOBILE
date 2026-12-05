@@ -63,15 +63,20 @@ class SCASmartLaundryApp extends StatelessWidget {
               PointerDeviceKind.unknown,
             },
           ),
-          home: const ScreenPreviewShell(),
+          home: _kEnableDevPreview
+              ? const ScreenPreviewShell()
+              : (AuthService.instance.isLoggedIn
+                    ? const DashboardScreen()
+                    : const LoginScreen()),
         );
       },
     );
   }
 }
 
-/// A shell wrapper that allows viewing each screen naturally,
-/// while providing an elegant floating quick switcher for demonstration & testing.
+const bool _kEnableDevPreview = bool.fromEnvironment('ENABLE_DEV_PREVIEW');
+
+/// Optional preview shell (enabled only with --dart-define=ENABLE_DEV_PREVIEW=true).
 class ScreenPreviewShell extends StatefulWidget {
   const ScreenPreviewShell({super.key});
 

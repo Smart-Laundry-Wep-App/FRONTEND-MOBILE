@@ -94,90 +94,9 @@ class AuthService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Inisialisasi Sesi OAuth resmi ke server (Google atau Facebook)
-  Future<Map<String, dynamic>> initOAuthSession(String provider) async {
-    try {
-      final url = Uri.parse('${ApiConfig.baseUrl}/auth/oauth-session/init');
-      final response = await http
-          .post(
-            url,
-            headers: _buildHeaders(),
-            body: jsonEncode({'provider': provider.toLowerCase()}),
-          )
-          .timeout(const Duration(seconds: 8));
-
-      return jsonDecode(response.body) as Map<String, dynamic>;
-    } catch (e) {
-      debugPrint('[AuthService] initOAuthSession error: $e');
-      return {
-        'success': false,
-        'message':
-            'Gagal menghubungi backend API di ${ApiConfig.baseUrl}. Pastikan backend aktif: $e',
-      };
-    }
-  }
-
-  Future<Map<String, dynamic>> checkOAuthSession(String sessionId) async {
-    try {
-      final url = Uri.parse('${ApiConfig.baseUrl}/auth/oauth-session/$sessionId');
-      final response = await http
-          .get(url, headers: _buildHeaders())
-          .timeout(const Duration(seconds: 5));
-
-      return jsonDecode(response.body) as Map<String, dynamic>;
-    } catch (e) {
-      return {'success': false, 'status': 'error', 'message': e.toString()};
-    }
-  }
-
-  Future<Map<String, dynamic>> getOAuthStatus() async {
-    try {
-      final url = Uri.parse('${ApiConfig.baseUrl}/auth/oauth-status');
-      final response = await http
-          .get(url, headers: _buildHeaders())
-          .timeout(const Duration(seconds: 6));
-      return jsonDecode(response.body) as Map<String, dynamic>;
-    } catch (e) {
-      return {'success': false, 'message': e.toString()};
-    }
-  }
-
-  Future<Map<String, dynamic>> saveOAuthConfig({
-    String? googleClientId,
-    String? googleClientSecret,
-    String? facebookAppId,
-    String? facebookAppSecret,
-  }) async {
-    try {
-      final url = Uri.parse('${ApiConfig.baseUrl}/auth/oauth-config');
-      final response = await http
-          .post(
-            url,
-            headers: _buildHeaders(),
-            body: jsonEncode({
-              if (googleClientId != null) 'google_client_id': googleClientId.trim(),
-              if (googleClientSecret != null)
-                'google_client_secret': googleClientSecret.trim(),
-              if (facebookAppId != null) 'facebook_app_id': facebookAppId.trim(),
-              if (facebookAppSecret != null)
-                'facebook_app_secret': facebookAppSecret.trim(),
-            }),
-          )
-          .timeout(const Duration(seconds: 8));
-      return jsonDecode(response.body) as Map<String, dynamic>;
-    } catch (e) {
-      return {
-        'success': false,
-        'message': 'Gagal menyimpan konfigurasi ke backend: $e',
-      };
-    }
-  }
-
   Future<AuthResult> loginWithDirectToken({
     required String provider,
     required String token,
-    String? email,
-    String? name,
   }) async {
     final isGoogle = provider.toLowerCase() == 'google';
     final endpoint = isGoogle ? '/auth/google' : '/auth/facebook';
@@ -186,8 +105,6 @@ class AuthService extends ChangeNotifier {
       final url = Uri.parse('${ApiConfig.baseUrl}$endpoint');
       final body = <String, dynamic>{
         isGoogle ? 'google_token' : 'facebook_token': token.trim(),
-        if (email != null && email.isNotEmpty) 'email': email.trim(),
-        if (name != null && name.isNotEmpty) 'name': name.trim(),
       };
 
       final response = await http
@@ -277,40 +194,32 @@ class AuthService extends ChangeNotifier {
   }
 
   Future<AuthResult> loginWithGoogle({
-    String? email,
-    String? name,
     String? googleToken,
   }) async {
-    if (email == null || email.trim().isEmpty || googleToken == null || googleToken.trim().isEmpty) {
+    if (googleToken == null || googleToken.trim().isEmpty) {
       return const AuthResult(
         success: false,
-        message: 'Token dan email Google wajib diisi untuk login ke backend.',
+        message: 'Token OAuth Google wajib diisi untuk login ke backend.',
       );
     }
     return loginWithDirectToken(
       provider: 'google',
       token: googleToken,
-      email: email,
-      name: name,
     );
   }
 
   Future<AuthResult> loginWithFacebook({
-    String? email,
-    String? name,
     String? facebookToken,
   }) async {
-    if (email == null || email.trim().isEmpty || facebookToken == null || facebookToken.trim().isEmpty) {
+    if (facebookToken == null || facebookToken.trim().isEmpty) {
       return const AuthResult(
         success: false,
-        message: 'Token dan email Facebook wajib diisi untuk login ke backend.',
+        message: 'Token OAuth Facebook wajib diisi untuk login ke backend.',
       );
     }
     return loginWithDirectToken(
       provider: 'facebook',
       token: facebookToken,
-      email: email,
-      name: name,
     );
   }
 
