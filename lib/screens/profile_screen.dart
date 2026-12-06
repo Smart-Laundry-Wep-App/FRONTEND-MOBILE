@@ -5,6 +5,7 @@ import '../services/auth_service.dart';
 import '../services/language_service.dart';
 import '../widgets/app_bottom_nav_bar.dart';
 import '../widgets/avatar_helper.dart';
+import '../widgets/profile_guard.dart';
 import 'dashboard_screen.dart';
 import 'edit_profile_screen.dart';
 import 'info_layanan_screen.dart';
@@ -23,14 +24,14 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  String _name = 'Narendra';
-  String _username = 'narendraub';
-  String _email = 'narendraub@gmail.com';
-  String _phone = '+62 812 3366 2335';
+  String _name = '';
+  String _username = '';
+  String _email = '';
+  String _phone = '';
   String _province = 'Jawa Timur';
   String _city = 'Kota Malang';
-  String _address = 'Jl. Bareng menuju IPK 4, Malang, Jawa Timur';
-  String _addressDetail = 'Patokan dekat gapura putih';
+  String _address = '';
+  String _addressDetail = '';
   String? _avatarUrl;
   double _latitude = -7.9826;
   double _longitude = 112.6308;
@@ -42,6 +43,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     super.initState();
     _loadUserProfile();
     AuthService.instance.addListener(_loadUserProfile);
+    if (AuthService.instance.isLoggedIn) {
+      AuthService.instance.fetchProfile();
+    }
   }
 
   @override
@@ -253,8 +257,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: Text(LanguageService.tr('common_close')),
           ),
           FilledButton(
-            onPressed: () {
+            onPressed: () async {
               Navigator.pop(dialogContext);
+              final ok = await ProfileGuardHelper.ensureProfileComplete(context);
+              if (!ok || !mounted) return;
               Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => const PesanLaundryScreen(),
@@ -529,7 +535,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: Column(
               children: [
                 Text(
-                  _name,
+                  _name.isNotEmpty
+                      ? _name
+                      : LanguageService.text('Pengguna', 'Customer'),
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontFamily: 'Poppins',
@@ -548,7 +556,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          _email,
+                          _email.isNotEmpty ? _email : '-',
                           style: const TextStyle(
                             fontFamily: 'Poppins',
                             fontSize: 9.5,
@@ -564,7 +572,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ),
                         ),
                         Text(
-                          _phone,
+                          _phone.isNotEmpty
+                              ? _phone
+                              : LanguageService.text('Belum diisi', 'Not set'),
                           style: const TextStyle(
                             fontFamily: 'Poppins',
                             fontSize: 9.5,

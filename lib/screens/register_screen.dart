@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../constants/colors.dart';
 import '../services/auth_service.dart';
 import '../services/language_service.dart';
-import 'dashboard_screen.dart';
+import 'login_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -92,12 +92,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
       if (result.success) {
         _showFeedback(
           LanguageService.text(
-            'Registrasi berhasil! Selamat datang, $nama.',
-            'Registration successful! Welcome, $nama.',
+            'Registrasi berhasil! Silakan login dengan akun Anda.',
+            'Registration successful! Please sign in with your account.',
           ),
         );
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => const DashboardScreen()),
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => LoginScreen(initialEmail: email)),
+          (route) => false,
         );
       } else {
         _showFeedback(result.message, isError: true);

@@ -77,7 +77,6 @@ class ApiService {
       '/auth/register',
       body: {'email': email, 'name': name, 'password': password},
     );
-    await _saveToken(result);
     return _asMap(_asMap(result['data'])['user']);
   }
 
@@ -303,6 +302,15 @@ class ApiService {
       authenticated: true,
     );
     return _asMap(result['data']);
+  }
+
+  Future<List<Map<String, dynamic>>> fetchMyNotifications() async {
+    final result = await _request(
+      'GET',
+      '/notifications/my',
+      authenticated: true,
+    );
+    return _asList(_asMap(result['data'])['notifications']);
   }
 
   Future<Map<String, dynamic>> sendChatMessage(String message) async {

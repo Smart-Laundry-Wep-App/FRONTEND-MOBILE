@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../constants/colors.dart';
@@ -5,8 +7,10 @@ import '../models/laundry_models.dart';
 import '../services/api_service.dart';
 import '../services/auth_service.dart';
 import '../services/language_service.dart';
+import '../services/notification_popup_service.dart';
 import '../widgets/app_bottom_nav_bar.dart';
 import '../widgets/custom_icons.dart';
+import '../widgets/profile_guard.dart';
 import 'info_layanan_screen.dart';
 import 'jam_operasional_screen.dart';
 import 'login_screen.dart';
@@ -24,28 +28,71 @@ class DashboardScreen extends StatefulWidget {
   State<DashboardScreen> createState() => _DashboardScreenState();
 }
 
-class _DashboardScreenState extends State<DashboardScreen> {
+class _DashboardScreenState extends State<DashboardScreen>
+    with WidgetsBindingObserver {
   final int _currentNavIndex = 2; // Center / Home Dashboard
   OrderModel? _activeOrder;
   bool _loadingOrder = false;
+  Timer? _notificationPollTimer;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     AuthService.instance.addListener(_onAuthChanged);
     _loadDashboardData();
+    _startNotificationPolling();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _checkNotificationsPopup();
+      }
+    });
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _notificationPollTimer?.cancel();
     AuthService.instance.removeListener(_onAuthChanged);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      _loadDashboardData();
+      _checkNotificationsPopup();
+    }
+  }
+
+  void _startNotificationPolling() {
+    _notificationPollTimer?.cancel();
+    if (!AuthService.instance.isLoggedIn) return;
+    _notificationPollTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (mounted && AuthService.instance.isLoggedIn) {
+        _checkNotificationsPopup();
+      }
+    });
+  }
+
+  Future<void> _checkNotificationsPopup() async {
+    await NotificationPopupService.instance.checkAndPopupNotifications(
+      context,
+      onViewOrders: () {
+        if (!mounted) return;
+        Navigator.of(context)
+            .push(MaterialPageRoute(builder: (_) => const RiwayatPesananScreen()))
+            .then((_) => _loadDashboardData());
+      },
+    );
   }
 
   void _onAuthChanged() {
     if (mounted) {
       setState(() {});
+      _startNotificationPolling();
       _loadDashboardData();
+      _checkNotificationsPopup();
     }
   }
 
@@ -65,6 +112,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
       }
     } catch (_) {
       if (mounted) setState(() => _loadingOrder = false);
+    }
+    if (mounted) {
+      _checkNotificationsPopup();
     }
   }
 
@@ -97,7 +147,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
         .push(MaterialPageRoute(builder: (_) => const PromoScreen()));
   }
 
-  void _navigateToPesanan() {
+  Future<void> _navigateToPesanan() async {
+    final canOrder = await ProfileGuardHelper.ensureProfileComplete(context);
+    if (!canOrder || !mounted) return;
     Navigator.of(context)
         .push(MaterialPageRoute(builder: (_) => const PesanLaundryScreen()))
         .then((_) => _loadDashboardData());
@@ -109,10 +161,128 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   void _navigateToGpsTracking() {
-    final code = _activeOrder?.orderCode ?? 'ORD-8921';
+    final code = _activeOrder?.orderCode;
+    if (code == null || code.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            LanguageService.text(
+              'Belum ada pesanan aktif untuk dilacak.',
+              'No active order available to track.',
+            ),
+          ),
+          backgroundColor: AppColors.primary,
+        ),
+      );
+      return;
+    }
     Navigator.of(context)
         .push(MaterialPageRoute(builder: (_) => GpsTrackingScreen(orderCode: code)))
         .then((_) => _loadDashboardData());
+  }
+
+  void _showNotificationsSheet() {
+    final items = NotificationPopupService.instance.notifications;
+    NotificationPopupService.instance.markAllRead();
+    showModalBottomSheet<void>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                LanguageService.text('Notifikasi', 'Notifications'),
+                style: const TextStyle(
+                  fontFamily: 'Poppins',
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textDark,
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (items.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 20),
+                  child: Center(
+                    child: Text(
+                      LanguageService.text(
+                        'Belum ada notifikasi baru dari admin.',
+                        'No new notifications from admin yet.',
+                      ),
+                      style: const TextStyle(
+                        fontFamily: 'Poppins',
+                        fontSize: 12.5,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ),
+                )
+              else
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 320),
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: items.length,
+                    separatorBuilder: (_, index) => const Divider(height: 14),
+                    itemBuilder: (_, idx) {
+                      final n = items[idx];
+                      return ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: CircleAvatar(
+                          backgroundColor: AppColors.primary.withValues(alpha: 0.12),
+                          child: const Icon(
+                            Icons.notifications_rounded,
+                            color: AppColors.primary,
+                            size: 18,
+                          ),
+                        ),
+                        title: Text(
+                          '${n['title'] ?? 'Notifikasi'}',
+                          style: const TextStyle(
+                            fontFamily: 'Poppins',
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        subtitle: Text(
+                          '${n['message'] ?? ''}',
+                          style: const TextStyle(
+                            fontFamily: 'Poppins',
+                            fontSize: 12,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                        onTap: () {
+                          final rootNavigator = Navigator.of(context);
+                          Navigator.pop(sheetCtx);
+                          NotificationPopupService.instance.showNotificationPopup(
+                            context,
+                            n,
+                            onViewOrders: () {
+                              if (!mounted) return;
+                              rootNavigator.push(
+                                MaterialPageRoute(
+                                  builder: (_) => const RiwayatPesananScreen(),
+                                ),
+                              );
+                            },
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   void _navigateToInfoLayanan() {
@@ -246,60 +416,104 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ],
                   ),
 
-                  // Right: Rendra Customer + Profile Avatar
-                  InkWell(
-                    onTap: _onLogout,
-                    borderRadius: BorderRadius.circular(20),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 2,
-                      ),
-                      child: Row(
-                        children: [
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
+                  // Right: Bell + Real Customer Name + Profile Avatar
+                  Row(
+                    children: [
+                      ListenableBuilder(
+                        listenable: NotificationPopupService.instance,
+                        builder: (context, _) {
+                          final count = NotificationPopupService.instance.unreadCount;
+                          return Stack(
+                            clipBehavior: Clip.none,
                             children: [
-                              Text(
-                                AuthService.instance.displayName,
-                                style: TextStyle(
-                                  fontFamily: 'Poppins',
-                                  fontSize: (12.5 * scale).clamp(12.5, 15.0),
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.textDark,
-                                  height: 1.15,
+                              IconButton(
+                                onPressed: _showNotificationsSheet,
+                                tooltip: LanguageService.text('Notifikasi', 'Notifications'),
+                                icon: Icon(
+                                  Icons.notifications_none_rounded,
+                                  color: AppColors.primary,
+                                  size: (24.0 * scale).clamp(24.0, 28.0),
                                 ),
                               ),
-                              Text(
-                                AuthService.instance.displayRole,
-                                style: TextStyle(
-                                  fontFamily: 'Poppins',
-                                  fontSize: (10.5 * scale).clamp(10.5, 12.5),
-                                  fontWeight: FontWeight.w400,
-                                  color: AppColors.textMuted,
-                                  height: 1.15,
+                              if (count > 0)
+                                Positioned(
+                                  right: 6,
+                                  top: 6,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(4),
+                                    decoration: const BoxDecoration(
+                                      color: Color(0xFFDC2626),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Text(
+                                      count > 9 ? '9+' : '$count',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          );
+                        },
+                      ),
+                      InkWell(
+                        onTap: _onLogout,
+                        borderRadius: BorderRadius.circular(20),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 2,
+                          ),
+                          child: Row(
+                            children: [
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    AuthService.instance.displayName,
+                                    style: TextStyle(
+                                      fontFamily: 'Poppins',
+                                      fontSize: (12.5 * scale).clamp(12.5, 15.0),
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.textDark,
+                                      height: 1.15,
+                                    ),
+                                  ),
+                                  Text(
+                                    AuthService.instance.displayRole,
+                                    style: TextStyle(
+                                      fontFamily: 'Poppins',
+                                      fontSize: (10.5 * scale).clamp(10.5, 12.5),
+                                      fontWeight: FontWeight.w400,
+                                      color: AppColors.textMuted,
+                                      height: 1.15,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(width: 8),
+                              // User Avatar Silhouette
+                              Container(
+                                width: (32.0 * scale).clamp(32.0, 40.0),
+                                height: (32.0 * scale).clamp(32.0, 40.0),
+                                decoration: const BoxDecoration(
+                                  color: Colors.transparent,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  Icons.person_rounded,
+                                  size: (32.0 * scale).clamp(32.0, 40.0),
+                                  color: AppColors.textDark,
                                 ),
                               ),
                             ],
                           ),
-                          const SizedBox(width: 8),
-                          // User Avatar Silhouette
-                          Container(
-                            width: (32.0 * scale).clamp(32.0, 40.0),
-                            height: (32.0 * scale).clamp(32.0, 40.0),
-                            decoration: const BoxDecoration(
-                              color: Colors.transparent,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              Icons.person_rounded,
-                              size: (32.0 * scale).clamp(32.0, 40.0),
-                              color: AppColors.textDark,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
+                    ],
                   ),
                 ],
               ),

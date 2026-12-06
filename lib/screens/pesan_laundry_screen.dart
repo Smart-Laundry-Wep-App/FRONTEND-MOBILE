@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../constants/colors.dart';
 import '../services/language_service.dart';
+import '../widgets/profile_guard.dart';
 import 'order_flow_screens.dart';
 
 class PesanLaundryScreen extends StatefulWidget {
@@ -153,7 +154,9 @@ class _PesanLaundryScreenState extends State<PesanLaundryScreen> {
     );
   }
 
-  void _openOrderStep(int index) {
+  Future<void> _openOrderStep(int index) async {
+    final canOrder = await ProfileGuardHelper.ensureProfileComplete(context);
+    if (!canOrder || !mounted) return;
     final order = LaundryOrderDraft();
     final Widget page = switch (index) {
       0 => OrderServiceSelectionScreen(order: order),

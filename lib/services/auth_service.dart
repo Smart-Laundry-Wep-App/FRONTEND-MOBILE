@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api_config.dart';
+import 'language_service.dart';
 
 class AuthResult {
   final bool success;
@@ -57,6 +58,20 @@ class AuthService extends ChangeNotifier {
     if (_currentUser == null) return null;
     return _currentUser!['avatar_url'] as String?;
   }
+
+  List<String> get missingProfileFields {
+    final user = _currentUser;
+    final missing = <String>[];
+    final name = '${user?['name'] ?? ''}'.trim();
+    final phone = '${user?['phone'] ?? ''}'.trim();
+    final address = '${user?['address'] ?? ''}'.trim();
+    if (name.isEmpty) missing.add(LanguageService.text('Nama Lengkap', 'Full Name'));
+    if (phone.length < 8) missing.add(LanguageService.text('Nomor Telepon', 'Phone Number'));
+    if (address.isEmpty) missing.add(LanguageService.text('Alamat Lengkap', 'Full Address'));
+    return missing;
+  }
+
+  bool get isProfileComplete => missingProfileFields.isEmpty;
 
   /// Inisialisasi AuthService dan pulihkan session yang tersimpan
   Future<void> init() async {
@@ -260,14 +275,13 @@ class AuthService extends ChangeNotifier {
       if (response.statusCode >= 200 &&
           response.statusCode < 300 &&
           data['success'] == true) {
-        final token = data['data']['token'] as String;
-        final user = Map<String, dynamic>.from(data['data']['user'] as Map);
-        await _saveSession(token, user);
+        final user = data['data']?['user'] is Map
+            ? Map<String, dynamic>.from(data['data']['user'] as Map)
+            : null;
         return AuthResult(
           success: true,
-          message: data['message'] ?? 'Registrasi berhasil.',
+          message: data['message'] ?? 'Registrasi berhasil! Silakan login.',
           user: user,
-          token: token,
         );
       }
       return AuthResult(

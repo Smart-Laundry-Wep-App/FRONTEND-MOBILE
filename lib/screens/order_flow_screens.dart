@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../constants/colors.dart';
 import '../models/laundry_models.dart';
 import '../services/api_service.dart';
+import '../services/auth_service.dart';
 import '../services/language_service.dart';
 import '../widgets/custom_icons.dart';
 import 'dashboard_screen.dart';
@@ -1015,11 +1016,14 @@ class _OrderConfirmationScreenState extends State<OrderConfirmationScreen> {
             '${date.month.toString().padLeft(2, '0')}-'
             '${date.day.toString().padLeft(2, '0')}';
 
+        final userAddress =
+            '${AuthService.instance.currentUser?['address'] ?? ''}'.trim();
         final promoCode = await ApiService.instance.appliedPromoCode;
         final created = await ApiService.instance.createOrder({
           if (widget.order.serviceId != null) 'service_id': widget.order.serviceId,
           'service_name': widget.order.service,
           'delivery': widget.order.delivery,
+          if (userAddress.isNotEmpty) 'delivery_address': userAddress,
           'category_type':
               widget.order.delivery ? 'delivery' : 'pickup_outlet',
           'weighing_method': widget.order.weighingMethodCode,
@@ -1543,11 +1547,14 @@ class _OrderPaymentScreenState extends State<OrderPaymentScreen> {
         '${date.month.toString().padLeft(2, '0')}-'
         '${date.day.toString().padLeft(2, '0')}';
 
+    final userAddress =
+        '${AuthService.instance.currentUser?['address'] ?? ''}'.trim();
     final promoCode = await ApiService.instance.appliedPromoCode;
     final created = await ApiService.instance.createOrder({
       if (widget.order.serviceId != null) 'service_id': widget.order.serviceId,
       'service_name': widget.order.service,
       'delivery': widget.order.delivery,
+      if (userAddress.isNotEmpty) 'delivery_address': userAddress,
       'category_type': widget.order.delivery ? 'delivery' : 'pickup_outlet',
       'weighing_method': widget.order.weighingMethodCode,
       'quantity': widget.order.isStoreWeighing ? 0 : widget.order.quantity,
