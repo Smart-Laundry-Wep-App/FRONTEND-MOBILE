@@ -82,9 +82,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
         if (user['address_detail'] != null && (user['address_detail'] as String).isNotEmpty) {
           _addressDetail = user['address_detail'] as String;
         }
-        if (user['avatar_url'] != null && (user['avatar_url'] as String).isNotEmpty) {
-          _avatarUrl = user['avatar_url'] as String;
-        }
+        final rawAvatar = user['avatar_url'];
+        _avatarUrl =
+            (rawAvatar is String && rawAvatar.isNotEmpty) ? rawAvatar : null;
         if (user['latitude'] != null) {
           _latitude = double.tryParse(user['latitude'].toString()) ?? 0.0;
         }

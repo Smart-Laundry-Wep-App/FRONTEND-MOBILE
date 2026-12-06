@@ -39,7 +39,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Pilih Kategori'), findsOneWidget);
-    expect(find.text('Layanan: Cuci Selimut'), findsOneWidget);
+    expect(find.text('Cuci Selimut'), findsOneWidget);
 
     await tester.tap(find.text('Lanjut'));
     await tester.pumpAndSettle();

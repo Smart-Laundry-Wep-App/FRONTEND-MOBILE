@@ -144,7 +144,7 @@ class AvatarHelper {
     }
   }
 
-  /// Widget cerdas untuk render gambar profil (Mendukung Base64, URL Network, atau Asset default)
+  /// Widget cerdas untuk render gambar profil (Mendukung Base64, URL Network, atau Icon Orang default)
   static Widget buildAvatarWidget({
     String? avatarSource,
     double size = 76,
@@ -163,10 +163,10 @@ class AvatarHelper {
             width: size,
             height: size,
             fit: fit,
-            errorBuilder: (_, _, _) => _defaultAssetImage(size, fit),
+            errorBuilder: (_, _, _) => _defaultPersonIcon(size),
           );
         } catch (_) {
-          return _defaultAssetImage(size, fit);
+          return _defaultPersonIcon(size);
         }
       }
 
@@ -177,21 +177,26 @@ class AvatarHelper {
           width: size,
           height: size,
           fit: fit,
-          errorBuilder: (_, _, _) => _defaultAssetImage(size, fit),
+          errorBuilder: (_, _, _) => _defaultPersonIcon(size),
         );
       }
     }
 
-    // 3. Fallback Default Asset Image
-    return _defaultAssetImage(size, fit);
+    // 3. Fallback Icon Orang sebelum user mengunggah foto sendiri
+    return _defaultPersonIcon(size);
   }
 
-  static Widget _defaultAssetImage(double size, BoxFit fit) {
-    return Image.asset(
-      'assets/images/profile_avatar.png',
+  static Widget _defaultPersonIcon(double size) {
+    return Container(
       width: size,
       height: size,
-      fit: fit,
+      color: const Color(0xFFE9EAF8),
+      alignment: Alignment.center,
+      child: Icon(
+        Icons.person_rounded,
+        size: size * 0.62,
+        color: AppColors.primary,
+      ),
     );
   }
 }
