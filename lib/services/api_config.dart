@@ -6,7 +6,7 @@ class ApiConfig {
   static const String _prefKeyBaseUrl = 'sca_backend_base_url';
   static const String _envBaseUrl = String.fromEnvironment('API_BASE_URL');
   static const String _releaseDefaultBaseUrl =
-      'https://sca-smart-laundry-api.onrender.com/api';
+      'https://sca-laundry-api-production.up.railway.app/api';
 
   // Default fallback URL based on active platform & build mode
   static String get defaultBaseUrl {

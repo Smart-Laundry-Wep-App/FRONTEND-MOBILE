@@ -2,12 +2,12 @@
 
 Panduan ringkas deployment proyek akademik **SCA Smart Laundry** untuk demonstrasi UAS menggunakan layanan gratis/berbiaya rendah dan mudah dipelihara.
 
-## Arsitektur Hosting Sederhana
-1. **Database (MySQL 8 Cloud):** Aiven for MySQL (Free Tier) / Filess.io / Railway MySQL
-2. **Backend API (Node.js + Express):** Render Web Service (Free Tier via `render.yaml`) atau Railway
-3. **Web Admin Dashboard (Next.js 16.5.0):** Vercel (`*.vercel.app` default domain)
+## Arsitektur Hosting Live (Aktif untuk UAS)
+1. **Database (MySQL 8 Cloud):** **Railway MySQL 8** (project `sca-smart-laundry-uas`, service `MySQL`, internal `MYSQL_URL`)
+2. **Backend API (Node.js + Express):** **Railway** — `https://sca-laundry-api-production.up.railway.app`
+3. **Web Admin Dashboard (Next.js 16.5.0):** **Vercel** — `https://sca-smart-laundry-uas-rendra.vercel.app`
 4. **Payment Gateway:** Midtrans **Sandbox** (`MIDTRANS_IS_PRODUCTION=false`)
-5. **Mobile App (Flutter Android):** Release APK (`--dart-define=API_BASE_URL=https://<backend-url>/api`)
+5. **Mobile App (Flutter Android):** Release APK (`--dart-define=API_BASE_URL=https://sca-laundry-api-production.up.railway.app/api`)
 
 ---
 
@@ -24,36 +24,29 @@ Panduan ringkas deployment proyek akademik **SCA Smart Laundry** untuk demonstra
 
 ---
 
-## 2. Setup Backend Express (Render Free Tier)
+## 2. Setup Backend Express (Railway)
 1. Seluruh perubahan terbaru Backend sudah ter-push di repo `Smart-Laundry-Wep-App/BACKEND-WEBSITE-V1-OLD` pada branch **`integration/mobile-web-sync`**.
-2. Buka [Render Dashboard](https://dashboard.render.com) -> **New +** -> **Web Service** -> pilih repo `Smart-Laundry-Wep-App/BACKEND-WEBSITE-V1-OLD` (branch **`integration/mobile-web-sync`**).
-3. Pengaturan Build & Start (otomatis terbaca dari `BACKEND/render.yaml`):
-   - **Runtime:** `Node`
-   - **Build Command:** `npm install`
-   - **Start Command:** `npm run migrate && npm start`
-   - **Health Check Path:** `/api/health`
-4. Isi Environment Variables pada Render (lihat Bagian 5 di bawah).
-5. Verifikasi setelah deploy: buka `https://<nama-service>.onrender.com/api/health` -> pastikan merespons HTTP `200` dan `"database": "mysql_connected"`.
+2. Konfigurasi build & start otomatis terbaca dari `BACKEND/railway.json` (`npm run migrate && npm start`, healthcheck `/api/health`).
+3. Layanan live aktif di **`https://sca-laundry-api-production.up.railway.app`** dan terhubung ke Railway MySQL 8 melalui `${{MySQL.MYSQL_URL}}`.
+4. Verifikasi health check: buka `https://sca-laundry-api-production.up.railway.app/api/health` -> merespons HTTP `200` dengan `"database": "mysql_connected"`.
 
 ---
 
 ## 3. Setup Web Admin Next.js (Vercel)
 1. Perubahan terbaru Web Admin sudah ter-push di repo `Smart-Laundry-Wep-App/FRONTEND-WEBSITE` pada branch **`integration/mobile-web-sync`**.
-2. Login ke Vercel (`vercel login` atau via [Vercel Dashboard](https://vercel.com/new)), import repo `Smart-Laundry-Wep-App/FRONTEND-WEBSITE` dan pilih Production/Deploy branch **`integration/mobile-web-sync`**.
-3. Framework preset: **Next.js** (Build Command: `npm run build`, Output Directory: `.next`).
-4. Set Environment Variables pada **Vercel Project Settings -> Environment Variables**:
-   - `BACKEND_INTERNAL_URL` = `https://<nama-service>.onrender.com` *(tanpa `/api`)*
-   - `NEXT_PUBLIC_API_URL` = `https://<nama-service>.onrender.com/api`
-5. Deploy! Gunakan domain default `https://<project>.vercel.app`.
-6. Kembali ke Render dan pastikan `CORS_ORIGIN` & `MIDTRANS_FINISH_URL` sudah diisi dengan URL `.vercel.app` tersebut.
+2. Project Vercel (`sca-smart-laundry-uas-rendra`) aktif di **`https://sca-smart-laundry-uas-rendra.vercel.app`**.
+3. Environment Variables pada Vercel (Production):
+   - `BACKEND_INTERNAL_URL` = `https://sca-laundry-api-production.up.railway.app` *(tanpa `/api`)*
+   - `NEXT_PUBLIC_API_URL` = `https://sca-laundry-api-production.up.railway.app/api`
+4. Pada Railway `sca-laundry-api`, `CORS_ORIGIN` dan `MIDTRANS_FINISH_URL` diarahkan ke URL Vercel tersebut.
 
 ---
 
 ## 4. Build Flutter Android Release APK (Non-Localhost)
-Jalankan dari `d:\FRONTEND-MOBILE-main` dengan mengganti URL sesuai backend yang sudah live:
+Jalankan dari `d:\FRONTEND-MOBILE-main`:
 
 ```powershell
-flutter build apk --release --no-pub --dart-define=API_BASE_URL=https://<nama-service>.onrender.com/api
+flutter build apk --release --no-pub --dart-define=API_BASE_URL=https://sca-laundry-api-production.up.railway.app/api
 ```
 
 - Output APK siap demo UAS: `d:\FRONTEND-MOBILE-main\build\app\outputs\flutter-apk\app-release.apk`.
@@ -66,46 +59,47 @@ flutter build apk --release --no-pub --dart-define=API_BASE_URL=https://<nama-se
 
 ### A. Backend API (`BACKEND/.env.example`)
 - `NODE_ENV` = `production`
-- `PORT` *(diisi otomatis oleh Render/hosting)*
-- `DATABASE_URL` *(atau `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`)*
-- `DB_SSL` = `true`
-- `JWT_SECRET` *(string acak minimal 32 karakter, atau auto-generate di Render)*
+- `HOST` = `0.0.0.0`
+- `PORT` *(diisi otomatis oleh Railway)*
+- `MYSQL_URL` / `DATABASE_URL` *(linked ke Railway MySQL 8: `${{MySQL.MYSQL_URL}}`)*
+- `DB_SSL` = `false` *(jaringan privat internal Railway)*
+- `JWT_SECRET` *(string acak minimal 32 karakter)*
 - `JWT_EXPIRES_IN` = `7d`
-- `CORS_ORIGIN` = `https://<project>.vercel.app`
+- `CORS_ORIGIN` = `https://sca-smart-laundry-uas-rendra.vercel.app`
 - `MIDTRANS_IS_PRODUCTION` = `false` *(Wajib Sandbox untuk UAS)*
 - `MIDTRANS_SERVER_KEY` *(Server Key Midtrans Sandbox)*
-- `MIDTRANS_CLIENT_KEY` *(Client Key Midtrans Sandbox)*
-- `MIDTRANS_FINISH_URL` = `https://<project>.vercel.app/payment/finish`
+- `MIDTRANS_CLIENT_KEY` *(Opsional jika Snap redirect URL digunakan)*
+- `MIDTRANS_FINISH_URL` = `https://sca-smart-laundry-uas-rendra.vercel.app/payment/finish`
 
 ### B. Web Admin (`FRONTEND-WEBSITE-main/.env.example`)
-- `BACKEND_INTERNAL_URL` = `https://<nama-service>.onrender.com`
-- `NEXT_PUBLIC_API_URL` = `https://<nama-service>.onrender.com/api`
+- `BACKEND_INTERNAL_URL` = `https://sca-laundry-api-production.up.railway.app`
+- `NEXT_PUBLIC_API_URL` = `https://sca-laundry-api-production.up.railway.app/api`
 
 ### C. Flutter Mobile (Build Flag)
-- `API_BASE_URL` = `https://<nama-service>.onrender.com/api` *(dikirim via `--dart-define=API_BASE_URL=...`)*
+- `API_BASE_URL` = `https://sca-laundry-api-production.up.railway.app/api` *(default release di `lib/services/api_config.dart` & flag `--dart-define=API_BASE_URL=...`)*
 
 ---
 
 ## 6. Cara Update & Redeploy Setelah Perubahan Kode
-1. **Update Web Admin / Backend:** Edit kode -> `git commit` -> `git push origin HEAD:integration/mobile-web-sync`.
-   - **Vercel** & **Render** otomatis rebuild dan redeploy dari branch `integration/mobile-web-sync`.
-2. **Update Mobile App:** Edit kode Flutter -> jalankan kembali:
+1. **Update Web Admin:** Edit kode -> `git commit` -> `git push origin HEAD:integration/mobile-web-sync` lalu jalankan `vercel --prod` (atau redeploy dari Vercel Dashboard).
+2. **Update Backend:** Edit kode -> `git commit` -> `git push origin HEAD:integration/mobile-web-sync` lalu jalankan `npx @railway/cli up --service sca-laundry-api --detach` dari folder `BACKEND`.
+3. **Update Mobile App:** Edit kode Flutter -> jalankan kembali:
    ```powershell
-   flutter build apk --release --no-pub --dart-define=API_BASE_URL=https://<nama-service>.onrender.com/api
+   flutter build apk --release --no-pub --dart-define=API_BASE_URL=https://sca-laundry-api-production.up.railway.app/api
    ```
    Lalu install ulang APK hasil build terbaru ke perangkat Android demo.
 
 ---
 
 ## 7. Checklist Verifikasi UAS (10 Skenario Wajib)
-Setelah URL cloud live terhubung, uji urutan skenario berikut secara end-to-end:
-1. Pelanggan login dari APK Android (`POST /api/auth/login`).
-2. Admin login dari URL Vercel (`POST /api/auth/login` via `HttpOnly` cookie).
+Setelah URL cloud live terhubung, urutan skenario berikut telah diverifikasi end-to-end (`11/11` check PASS pada deployment Vercel + Railway + Railway MySQL 8 + Midtrans Sandbox):
+1. Pelanggan login dari Backend API / APK Android (`POST /api/auth/login` -> Bearer JWT).
+2. Admin login dari URL Vercel (`https://sca-smart-laundry-uas-rendra.vercel.app/api/auth/login` -> `HttpOnly` cookie `sca_session`).
 3. Pelanggan membuat pesanan laundry (`POST /api/orders`).
 4. Admin melihat pesanan masuk & mengubah berat (`PUT /api/orders/:id`).
-5. Admin memperbarui status (`PATCH /api/orders/:id/status`) dan mobile melihat status terbaru.
+5. Admin memperbarui status (`PATCH /api/orders/:id/status`) dan mobile melihat status terbaru (`GET /api/orders/:id`).
 6. Fitur lacak driver/status (`GET /api/tracking/:orderCode`) tampil sesuai pesanan milik user.
-7. Pelanggan melakukan pembayaran via **Midtrans Sandbox** (`POST /api/payments/charge` + webhook/status check).
+7. Pelanggan melakukan pembayaran via **Midtrans Sandbox** (`POST /api/payments/charge` mengembalikan URL checkout `app.sandbox.midtrans.com` + `GET /api/payments/status/:orderId`).
 8. Riwayat pesanan tampil konsisten di Mobile & Web Admin.
-9. Restart backend / refresh halaman dan pastikan data tetap tersimpan di **MySQL Cloud** (bukan file JSON).
-10. Baik Web Admin maupun APK Android berjalan normal ke Backend URL cloud tanpa error CORS/localhost.
+9. Data tersimpan permanen pada **Railway MySQL 8** (`/api/health` -> `"database": "mysql_connected"`).
+10. Baik Web Admin (`sca-smart-laundry-uas-rendra.vercel.app`) maupun APK Android (`app-release.apk`) mengarah ke `https://sca-laundry-api-production.up.railway.app/api` tanpa fallback `localhost`.
