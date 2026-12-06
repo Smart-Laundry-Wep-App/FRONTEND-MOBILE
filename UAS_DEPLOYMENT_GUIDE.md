@@ -25,8 +25,8 @@ Panduan ringkas deployment proyek akademik **SCA Smart Laundry** untuk demonstra
 ---
 
 ## 2. Setup Backend Express (Render Free Tier)
-1. Pastikan seluruh commit repo `BACKEND-WEBSITE` sudah di-push ke GitHub (`main`).
-2. Buka [Render Dashboard](https://dashboard.render.com) -> **New +** -> **Web Service** -> pilih repo `Smart-Laundry-Wep-App/BACKEND-WEBSITE`.
+1. Seluruh perubahan terbaru Backend sudah ter-push di repo `Smart-Laundry-Wep-App/BACKEND-WEBSITE-V1-OLD` pada branch **`integration/mobile-web-sync`**.
+2. Buka [Render Dashboard](https://dashboard.render.com) -> **New +** -> **Web Service** -> pilih repo `Smart-Laundry-Wep-App/BACKEND-WEBSITE-V1-OLD` (branch **`integration/mobile-web-sync`**).
 3. Pengaturan Build & Start (otomatis terbaca dari `BACKEND/render.yaml`):
    - **Runtime:** `Node`
    - **Build Command:** `npm install`
@@ -38,8 +38,8 @@ Panduan ringkas deployment proyek akademik **SCA Smart Laundry** untuk demonstra
 ---
 
 ## 3. Setup Web Admin Next.js (Vercel)
-1. Push commit terbaru repo `FRONTEND-WEBSITE` ke GitHub (`main`).
-2. Login ke Vercel (`vercel login` atau via [Vercel Dashboard](https://vercel.com/new)), import repo `Smart-Laundry-Wep-App/FRONTEND-WEBSITE`.
+1. Perubahan terbaru Web Admin sudah ter-push di repo `Smart-Laundry-Wep-App/FRONTEND-WEBSITE` pada branch **`integration/mobile-web-sync`**.
+2. Login ke Vercel (`vercel login` atau via [Vercel Dashboard](https://vercel.com/new)), import repo `Smart-Laundry-Wep-App/FRONTEND-WEBSITE` dan pilih Production/Deploy branch **`integration/mobile-web-sync`**.
 3. Framework preset: **Next.js** (Build Command: `npm run build`, Output Directory: `.next`).
 4. Set Environment Variables pada **Vercel Project Settings -> Environment Variables**:
    - `BACKEND_INTERNAL_URL` = `https://<nama-service>.onrender.com` *(tanpa `/api`)*
@@ -87,8 +87,8 @@ flutter build apk --release --no-pub --dart-define=API_BASE_URL=https://<nama-se
 ---
 
 ## 6. Cara Update & Redeploy Setelah Perubahan Kode
-1. **Update Web Admin / Backend:** Edit kode -> `git commit` -> `git push origin main`.
-   - **Vercel** & **Render** otomatis rebuild dan redeploy dari branch `main`.
+1. **Update Web Admin / Backend:** Edit kode -> `git commit` -> `git push origin HEAD:integration/mobile-web-sync`.
+   - **Vercel** & **Render** otomatis rebuild dan redeploy dari branch `integration/mobile-web-sync`.
 2. **Update Mobile App:** Edit kode Flutter -> jalankan kembali:
    ```powershell
    flutter build apk --release --no-pub --dart-define=API_BASE_URL=https://<nama-service>.onrender.com/api
