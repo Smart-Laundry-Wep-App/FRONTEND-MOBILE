@@ -10,8 +10,15 @@ import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   final String? initialEmail;
+  final bool returnOnSuccess;
+  final String? noticeMessage;
 
-  const LoginScreen({super.key, this.initialEmail});
+  const LoginScreen({
+    super.key,
+    this.initialEmail,
+    this.returnOnSuccess = false,
+    this.noticeMessage,
+  });
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -78,9 +85,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
       if (result.success) {
         _showFeedback('${LanguageService.tr('login_success')} ${AuthService.instance.displayName}.');
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => const DashboardScreen()),
-        );
+        _handleLoginSuccess();
       } else {
         _showFeedback(result.message, isError: true);
       }
@@ -103,9 +108,7 @@ class _LoginScreenState extends State<LoginScreen> {
           'Signed in with Google! Hello, $userName.',
         ),
       );
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const DashboardScreen()),
-      );
+      _handleLoginSuccess();
     } else {
       _showFeedback(result.message, isError: true);
     }
@@ -123,18 +126,32 @@ class _LoginScreenState extends State<LoginScreen> {
           'Signed in with Facebook! Hello, $userName.',
         ),
       );
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const DashboardScreen()),
-      );
+      _handleLoginSuccess();
     } else {
       _showFeedback(result.message, isError: true);
     }
   }
 
-  void _onRegisterTap() {
-    Navigator.of(context).push(
+  void _handleLoginSuccess() {
+    if (widget.returnOnSuccess) {
+      Navigator.of(context).pop(true);
+      return;
+    }
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const DashboardScreen()),
+      (route) => false,
+    );
+  }
+
+  Future<void> _onRegisterTap() async {
+    final registeredEmail = await Navigator.of(context).push<String>(
       MaterialPageRoute(builder: (_) => const RegisterScreen()),
     );
+    if (registeredEmail != null && registeredEmail.isNotEmpty && mounted) {
+      setState(() {
+        _emailController.text = registeredEmail;
+      });
+    }
   }
 
   @override
@@ -147,10 +164,24 @@ class _LoginScreenState extends State<LoginScreen> {
           body: SafeArea(
             child: Stack(
               children: [
+                if (Navigator.canPop(context))
+                  Positioned(
+                    top: 8,
+                    left: 12,
+                    child: IconButton(
+                      icon: const Icon(
+                        Icons.arrow_back_rounded,
+                        size: 22,
+                        color: AppColors.primary,
+                      ),
+                      tooltip: LanguageService.tr('common_back'),
+                      onPressed: () => Navigator.of(context).pop(false),
+                    ),
+                  ),
                 // Server Config Button (Top Right)
                 Positioned(
                   top: 8,
-                  left: 12,
+                  right: 12,
                   child: IconButton(
                     icon: const Icon(
                       Icons.settings_ethernet_rounded,
@@ -236,6 +267,46 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       const SizedBox(height: 20),
 
+                      // Notice Banner (misal saat tamu ingin memesan)
+                      if (widget.noticeMessage != null &&
+                          widget.noticeMessage!.trim().isNotEmpty) ...[
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 14),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.inputFill,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: AppColors.primary.withValues(alpha: 0.3),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.info_outline_rounded,
+                                color: AppColors.primary,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 9),
+                              Expanded(
+                                child: Text(
+                                  widget.noticeMessage!,
+                                  style: const TextStyle(
+                                    fontFamily: 'Poppins',
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: AppColors.textDark,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+
                       // Sesi Aktif Banner (jika sudah pernah login)
                       if (AuthService.instance.isLoggedIn) ...[
                         Container(
@@ -285,11 +356,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                               const SizedBox(width: 8),
                               ElevatedButton(
-                                onPressed: () {
-                                  Navigator.of(context).pushReplacement(
-                                    MaterialPageRoute(builder: (_) => const DashboardScreen()),
-                                  );
-                                },
+                                onPressed: _handleLoginSuccess,
                                 style: ElevatedButton.styleFrom(
                                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                                   backgroundColor: AppColors.primary,

@@ -4,26 +4,58 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sca_smart_laundry/main.dart';
 import 'package:sca_smart_laundry/screens/dashboard_screen.dart';
 import 'package:sca_smart_laundry/screens/gps_tracking_screen.dart';
+import 'package:sca_smart_laundry/screens/login_screen.dart';
 import 'package:sca_smart_laundry/screens/order_flow_screens.dart';
 import 'package:sca_smart_laundry/screens/profile_screen.dart';
+import 'package:sca_smart_laundry/screens/welcome_screen.dart';
+import 'package:sca_smart_laundry/services/auth_service.dart';
 import 'package:sca_smart_laundry/widgets/app_bottom_nav_bar.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   SharedPreferences.setMockInitialValues({});
 
-  testWidgets('App renders SCA Smart Laundry login screen', (
+  testWidgets('App renders WelcomeScreen and handles Masuk / Guest order flow', (
     WidgetTester tester,
   ) async {
+    await AuthService.instance.logout();
     await tester.pumpWidget(const SCASmartLaundryApp());
+
+    expect(find.byType(WelcomeScreen), findsOneWidget);
     expect(find.text('SCA Smart Laundry'), findsWidgets);
-    expect(find.text('CUCI BERSIH, CEPAT & TEPAT WAKTU'), findsWidgets);
     expect(find.text('Masuk'), findsOneWidget);
+    expect(find.text('Masuk Tanpa Daftar'), findsOneWidget);
+
+    // 1. Tap "Masuk" -> opens LoginScreen
+    await tester.tap(find.byKey(const Key('welcome-login-button')));
+    await tester.pumpAndSettle();
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.text('CUCI BERSIH, CEPAT & TEPAT WAKTU'), findsWidgets);
+
+    // Back to WelcomeScreen, then tap "Masuk Tanpa Daftar" -> DashboardScreen
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('welcome-guest-button')));
+    await tester.pumpAndSettle();
+    expect(find.byType(DashboardScreen), findsOneWidget);
+    expect(find.text('Tamu'), findsOneWidget);
+
+    // Guest trying to place an order -> redirected to LoginScreen
+    await tester.tap(find.byIcon(Icons.add));
+    await tester.pumpAndSettle();
+    expect(find.byType(LoginScreen), findsOneWidget);
   });
 
   testWidgets('Order flow selects a service before its category', (
     WidgetTester tester,
   ) async {
+    await AuthService.instance.saveSession('test-jwt-token', {
+      'name': 'Rendra Tester',
+      'phone': '081234567890',
+      'address': 'Jl. Soekarno Hatta No. 1, Malang',
+    });
+    addTearDown(() async => AuthService.instance.logout());
+
     await tester.pumpWidget(const MaterialApp(home: DashboardScreen()));
 
     await tester.tap(find.byIcon(Icons.add));
@@ -140,9 +172,52 @@ void main() {
     expect(find.byType(DashboardScreen), findsOneWidget);
   });
 
+  testWidgets('Guest ProfileScreen renders reference layout and toggles language', (
+    WidgetTester tester,
+  ) async {
+    await AuthService.instance.logout();
+    await tester.pumpWidget(const MaterialApp(home: DashboardScreen()));
+
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Bergabunglah untuk keuntungan yang\nlebih banyak'),
+      findsOneWidget,
+    );
+    expect(find.text('MASUK'), findsOneWidget);
+    expect(find.text('Pusat Bantuan'), findsOneWidget);
+    expect(find.text('Tentang SCA Smart Laundry'), findsOneWidget);
+    expect(find.text('Bahasa'), findsOneWidget);
+    expect(find.text('Versi 1.0.0'), findsOneWidget);
+    expect(find.text('Copyright © 2026 SCA Smart Laundry'), findsOneWidget);
+    expect(find.text('ID'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('guest-profile-lang-switch')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('EN'), findsOneWidget);
+    expect(find.text('SIGN IN'), findsOneWidget);
+
+    // Restore Indonesian for subsequent tests
+    await tester.tap(find.byKey(const Key('guest-profile-lang-switch')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('guest-profile-login-button')));
+    await tester.pumpAndSettle();
+    expect(find.byType(LoginScreen), findsOneWidget);
+  });
+
   testWidgets('Profile tab opens the account and settings screen', (
     WidgetTester tester,
   ) async {
+    await AuthService.instance.saveSession('test-jwt-token', {
+      'name': 'Rendra Tester',
+      'phone': '081234567890',
+      'address': 'Jl. Soekarno Hatta No. 1, Malang',
+    });
+    addTearDown(() async => AuthService.instance.logout());
+
     await tester.pumpWidget(const MaterialApp(home: DashboardScreen()));
 
     await tester.tap(find.text('Profile'));

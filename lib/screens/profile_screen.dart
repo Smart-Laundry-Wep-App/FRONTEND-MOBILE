@@ -14,7 +14,9 @@ import 'language_selection_screen.dart';
 import 'login_screen.dart';
 import 'notification_settings_screen.dart';
 import 'pesan_laundry_screen.dart';
+import 'pusat_bantuan_screen.dart';
 import 'riwayat_pesanan_screen.dart';
+import 'welcome_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -337,10 +339,69 @@ class _ProfileScreenState extends State<ProfileScreen> {
       await AuthService.instance.logout();
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
+        MaterialPageRoute<void>(builder: (_) => const WelcomeScreen()),
         (route) => false,
       );
     }
+  }
+
+  void _showAboutDialog() {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Row(
+          children: [
+            ClipOval(
+              child: Image.asset(
+                'assets/images/logo_circle.png',
+                width: 30,
+                height: 30,
+                fit: BoxFit.cover,
+              ),
+            ),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: Text(
+                'SCA Smart Laundry',
+                style: TextStyle(
+                  fontFamily: 'Poppins',
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.primary,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          LanguageService.text(
+            'Layanan laundry digital modern untuk pesan cuci kiloan & satuan, antar-jemput kurir real-time, serta pembayaran praktis melalui QRIS, E-Wallet, atau Tunai.\n\nVersi 1.0.0',
+            'Modern digital laundry platform for kilo & unit wash orders, real-time courier pickup/delivery tracking, and seamless QRIS, E-Wallet, or Cash payments.\n\nVersion 1.0.0',
+          ),
+          style: const TextStyle(
+            fontFamily: 'Poppins',
+            fontSize: 12.5,
+            height: 1.5,
+            color: AppColors.textDark,
+          ),
+        ),
+        actions: [
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(
+              LanguageService.tr('common_close'),
+              style: const TextStyle(
+                fontFamily: 'Poppins',
+                fontWeight: FontWeight.w600,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -349,6 +410,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       listenable: LanguageService.instance,
       builder: (context, _) {
         final isEn = LanguageService.instance.isEnglish;
+        if (!AuthService.instance.isLoggedIn) {
+          return _buildGuestProfileScaffold(isEn);
+        }
         return Scaffold(
           backgroundColor: AppColors.background,
           body: SafeArea(
@@ -441,12 +505,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             ),
                             onTap: _showAccountOptions,
                           ),
-                          _ProfileMenuItem(
-                            icon: Icons.logout_rounded,
-                            label: LanguageService.text('Keluar', 'Log Out'),
-                            onTap: _confirmLogout,
-                            isDestructive: true,
-                          ),
+                          if (AuthService.instance.isLoggedIn)
+                            _ProfileMenuItem(
+                              icon: Icons.logout_rounded,
+                              label: LanguageService.text('Keluar', 'Log Out'),
+                              onTap: _confirmLogout,
+                              isDestructive: true,
+                            )
+                          else
+                            _ProfileMenuItem(
+                              icon: Icons.login_rounded,
+                              label: LanguageService.text(
+                                'Masuk Akun',
+                                'Sign In',
+                              ),
+                              onTap: () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => const LoginScreen(
+                                      returnOnSuccess: true,
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
                         ]),
                       ],
                     ),
@@ -462,6 +544,215 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildGuestProfileScaffold(bool isEn) {
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: Column(
+        children: [
+          // Top Royal Blue Gradient Banner with subtle motif
+          Container(
+            width: double.infinity,
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  AppColors.primaryLight,
+                  AppColors.primary,
+                  AppColors.primaryDark,
+                ],
+              ),
+            ),
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: CustomPaint(painter: _GuestHeaderBackdropPainter()),
+                ),
+                SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 26, 20, 22),
+                    child: Column(
+                      children: [
+                        Text(
+                          isEn
+                              ? 'Join us for even more\nbenefits'
+                              : 'Bergabunglah untuk keuntungan yang\nlebih banyak',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontFamily: 'Poppins',
+                            fontSize: 17.5,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                            height: 1.32,
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 46,
+                          child: ElevatedButton(
+                            key: const Key('guest-profile-login-button'),
+                            onPressed: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const LoginScreen(
+                                    returnOnSuccess: true,
+                                  ),
+                                ),
+                              );
+                            },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              foregroundColor: AppColors.primary,
+                              elevation: 2,
+                              shadowColor: Colors.black.withValues(alpha: 0.14),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            child: Text(
+                              isEn ? 'SIGN IN' : 'MASUK',
+                              style: const TextStyle(
+                                fontFamily: 'Poppins',
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Menu List + Footer
+          Expanded(
+            child: SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              child: Column(
+                children: [
+                  const SizedBox(height: 6),
+                  _buildGuestMenuItem(
+                    icon: Icons.help_rounded,
+                    label: LanguageService.tr('prof_help'),
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const PusatBantuanScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 20),
+                    child: Divider(height: 1, color: Color(0xFFE2E8F0)),
+                  ),
+                  _buildGuestMenuItem(
+                    icon: Icons.info_rounded,
+                    label: isEn
+                        ? 'About SCA Smart Laundry'
+                        : 'Tentang SCA Smart Laundry',
+                    onTap: _showAboutDialog,
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 20),
+                    child: Divider(height: 1, color: Color(0xFFE2E8F0)),
+                  ),
+                  _buildGuestMenuItem(
+                    icon: Icons.translate_rounded,
+                    label: LanguageService.tr('prof_language'),
+                    onTap: () {
+                      LanguageService.instance.setLanguage(
+                        isEn
+                            ? LanguageService.indonesian
+                            : LanguageService.english,
+                      );
+                    },
+                    trailing: _GuestLanguageSwitch(isEnglish: isEn),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 20),
+                    child: Divider(height: 1, color: Color(0xFFE2E8F0)),
+                  ),
+                  const SizedBox(height: 44),
+                  Text(
+                    isEn ? 'Version 1.0.0' : 'Versi 1.0.0',
+                    style: const TextStyle(
+                      fontFamily: 'Poppins',
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: Color(0xFF475569),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Copyright © 2026 SCA Smart Laundry',
+                    style: TextStyle(
+                      fontFamily: 'Poppins',
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: Color(0xFF475569),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                ],
+              ),
+            ),
+          ),
+
+          // Bottom Navigation Bar
+          AppBottomNavBar(
+            currentIndex: 4,
+            isBeranda: false,
+            onItemSelected: _onBottomNavTap,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGuestMenuItem({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+    Widget? trailing,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+        child: Row(
+          children: [
+            Icon(icon, size: 22, color: const Color(0xFF475569)),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(
+                label,
+                style: const TextStyle(
+                  fontFamily: 'Poppins',
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF1E293B),
+                ),
+              ),
+            ),
+            trailing ??
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: Color(0xFF475569),
+                ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -537,7 +828,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 Text(
                   _name.isNotEmpty
                       ? _name
-                      : LanguageService.text('Pengguna', 'Customer'),
+                      : (AuthService.instance.isLoggedIn
+                            ? LanguageService.text('Pengguna', 'Customer')
+                            : LanguageService.text('Tamu', 'Guest')),
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontFamily: 'Poppins',
@@ -552,37 +845,51 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 6),
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          _email.isNotEmpty ? _email : '-',
-                          style: const TextStyle(
-                            fontFamily: 'Poppins',
-                            fontSize: 9.5,
-                            color: AppColors.primary,
+                    child: !AuthService.instance.isLoggedIn &&
+                            _email.isEmpty &&
+                            _phone.isEmpty
+                        ? Text(
+                            LanguageService.text(
+                              'Mode Jelajah • Ketuk Masuk untuk memesan',
+                              'Browse Mode • Sign In to place orders',
+                            ),
+                            style: const TextStyle(
+                              fontFamily: 'Poppins',
+                              fontSize: 9.5,
+                              color: AppColors.primary,
+                            ),
+                          )
+                        : Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                _email.isNotEmpty ? _email : '-',
+                                style: const TextStyle(
+                                  fontFamily: 'Poppins',
+                                  fontSize: 9.5,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                              const Text(
+                                ' | ',
+                                style: TextStyle(
+                                  fontFamily: 'Poppins',
+                                  fontSize: 9.5,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                              Text(
+                                _phone.isNotEmpty
+                                    ? _phone
+                                    : LanguageService.text('Belum diisi', 'Not set'),
+                                style: const TextStyle(
+                                  fontFamily: 'Poppins',
+                                  fontSize: 9.5,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                        const Text(
-                          ' | ',
-                          style: TextStyle(
-                            fontFamily: 'Poppins',
-                            fontSize: 9.5,
-                            color: AppColors.primary,
-                          ),
-                        ),
-                        Text(
-                          _phone.isNotEmpty
-                              ? _phone
-                              : LanguageService.text('Belum diisi', 'Not set'),
-                          style: const TextStyle(
-                            fontFamily: 'Poppins',
-                            fontSize: 9.5,
-                            color: AppColors.primary,
-                          ),
-                        ),
-                      ],
-                    ),
                   ),
                 ),
               ],
@@ -704,4 +1011,116 @@ class _ProfileWavePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _ProfileWavePainter oldDelegate) => false;
+}
+
+class _GuestLanguageSwitch extends StatelessWidget {
+  const _GuestLanguageSwitch({required this.isEnglish});
+
+  final bool isEnglish;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedContainer(
+      key: const Key('guest-profile-lang-switch'),
+      duration: const Duration(milliseconds: 220),
+      width: 56,
+      height: 28,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: AppColors.primaryLight,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          AnimatedAlign(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            alignment:
+                isEnglish ? Alignment.centerRight : Alignment.centerLeft,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Text(
+                isEnglish ? 'EN' : 'ID',
+                style: const TextStyle(
+                  fontFamily: 'Poppins',
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
+          AnimatedAlign(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            alignment:
+                isEnglish ? Alignment.centerLeft : Alignment.centerRight,
+            child: Container(
+              width: 22,
+              height: 22,
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GuestHeaderBackdropPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final silhouettePaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.08);
+    final linePaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.10)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6;
+
+    // Subtle laundry/skyline motif at bottom edge of header banner
+    final horizonY = size.height;
+    final rects = [
+      Rect.fromLTWH(size.width * 0.04, horizonY - 58, 28, 58),
+      Rect.fromLTWH(size.width * 0.14, horizonY - 82, 34, 82),
+      Rect.fromLTWH(size.width * 0.30, horizonY - 48, 40, 48),
+      Rect.fromLTWH(size.width * 0.56, horizonY - 72, 32, 72),
+      Rect.fromLTWH(size.width * 0.72, horizonY - 90, 38, 90),
+      Rect.fromLTWH(size.width * 0.88, horizonY - 54, 30, 54),
+    ];
+    for (final r in rects) {
+      canvas.drawRRect(
+        RRect.fromRectAndCorners(
+          r,
+          topLeft: const Radius.circular(6),
+          topRight: const Radius.circular(6),
+        ),
+        silhouettePaint,
+      );
+    }
+
+    // Floating soap bubble rings
+    canvas.drawCircle(
+      Offset(size.width * 0.18, size.height * 0.32),
+      26,
+      linePaint,
+    );
+    canvas.drawCircle(
+      Offset(size.width * 0.86, size.height * 0.28),
+      34,
+      linePaint,
+    );
+    canvas.drawCircle(
+      Offset(size.width * 0.74, size.height * 0.62),
+      14,
+      silhouettePaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _GuestHeaderBackdropPainter oldDelegate) =>
+      false;
 }

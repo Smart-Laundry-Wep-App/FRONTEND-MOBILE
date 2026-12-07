@@ -7,6 +7,7 @@ import '../constants/colors.dart';
 import '../services/api_service.dart';
 import '../services/language_service.dart';
 import '../widgets/custom_icons.dart';
+import '../widgets/profile_guard.dart';
 import 'dashboard_screen.dart';
 import 'pesan_laundry_screen.dart';
 
@@ -1072,11 +1073,17 @@ class _PromoScreenState extends State<PromoScreen>
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
               child: ElevatedButton(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const PesanLaundryScreen(),
-                  ),
-                ),
+                onPressed: () async {
+                  final canOrder = await ProfileGuardHelper.ensureProfileComplete(
+                    context,
+                  );
+                  if (!canOrder || !context.mounted) return;
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const PesanLaundryScreen(),
+                    ),
+                  );
+                },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primary,
                   foregroundColor: Colors.white,

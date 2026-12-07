@@ -2,18 +2,32 @@ import 'package:flutter/material.dart';
 
 import '../constants/colors.dart';
 import '../screens/edit_profile_screen.dart';
+import '../screens/login_screen.dart';
 import '../services/auth_service.dart';
 import '../services/language_service.dart';
 
 class ProfileGuardHelper {
   ProfileGuardHelper._();
 
-  /// Memastikan pengguna yang sudah login melengkapi data diri (nama, telepon, alamat)
+  /// Memastikan pengguna sudah login dan melengkapi data diri (nama, telepon, alamat)
   /// sebelum memulai pemesanan laundry.
   static Future<bool> ensureProfileComplete(BuildContext context) async {
     final auth = AuthService.instance;
     if (!auth.isLoggedIn) {
-      return true;
+      final loggedIn = await Navigator.of(context).push<bool>(
+        MaterialPageRoute<bool>(
+          builder: (_) => LoginScreen(
+            returnOnSuccess: true,
+            noticeMessage: LanguageService.text(
+              'Silakan masuk terlebih dahulu untuk membuat pesanan laundry.',
+              'Please sign in first to place a laundry order.',
+            ),
+          ),
+        ),
+      );
+      if (loggedIn != true || !auth.isLoggedIn || !context.mounted) {
+        return false;
+      }
     }
 
     if (!auth.isProfileComplete) {

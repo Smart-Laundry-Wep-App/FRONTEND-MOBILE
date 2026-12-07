@@ -20,6 +20,7 @@ import 'pesan_laundry_screen.dart';
 import 'promo_screen.dart';
 import 'profile_screen.dart';
 import 'riwayat_pesanan_screen.dart';
+import 'welcome_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -318,9 +319,10 @@ class _DashboardScreenState extends State<DashboardScreen>
             onPressed: () async {
               await AuthService.instance.logout();
               if (ctx.mounted) Navigator.pop(ctx);
-              if (context.mounted) {
-                Navigator.of(context).pushReplacement(
-                  MaterialPageRoute(builder: (_) => const LoginScreen()),
+              if (mounted) {
+                Navigator.of(context).pushAndRemoveUntil(
+                  MaterialPageRoute(builder: (_) => const WelcomeScreen()),
+                  (route) => false,
                 );
               }
             },
@@ -460,7 +462,17 @@ class _DashboardScreenState extends State<DashboardScreen>
                         },
                       ),
                       InkWell(
-                        onTap: _onLogout,
+                        onTap: AuthService.instance.isLoggedIn
+                            ? _onLogout
+                            : () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => const LoginScreen(
+                                      returnOnSuccess: true,
+                                    ),
+                                  ),
+                                );
+                              },
                         borderRadius: BorderRadius.circular(20),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
@@ -473,7 +485,9 @@ class _DashboardScreenState extends State<DashboardScreen>
                                 crossAxisAlignment: CrossAxisAlignment.end,
                                 children: [
                                   Text(
-                                    AuthService.instance.displayName,
+                                    AuthService.instance.isLoggedIn
+                                        ? AuthService.instance.displayName
+                                        : LanguageService.text('Tamu', 'Guest'),
                                     style: TextStyle(
                                       fontFamily: 'Poppins',
                                       fontSize: (12.5 * scale).clamp(12.5, 15.0),
@@ -483,12 +497,21 @@ class _DashboardScreenState extends State<DashboardScreen>
                                     ),
                                   ),
                                   Text(
-                                    AuthService.instance.displayRole,
+                                    AuthService.instance.isLoggedIn
+                                        ? AuthService.instance.displayRole
+                                        : LanguageService.text(
+                                            'Ketuk untuk Masuk',
+                                            'Tap to Sign In',
+                                          ),
                                     style: TextStyle(
                                       fontFamily: 'Poppins',
                                       fontSize: (10.5 * scale).clamp(10.5, 12.5),
-                                      fontWeight: FontWeight.w400,
-                                      color: AppColors.textMuted,
+                                      fontWeight: AuthService.instance.isLoggedIn
+                                          ? FontWeight.w400
+                                          : FontWeight.w600,
+                                      color: AuthService.instance.isLoggedIn
+                                          ? AppColors.textMuted
+                                          : AppColors.primary,
                                       height: 1.15,
                                     ),
                                   ),
@@ -499,14 +522,22 @@ class _DashboardScreenState extends State<DashboardScreen>
                               Container(
                                 width: (32.0 * scale).clamp(32.0, 40.0),
                                 height: (32.0 * scale).clamp(32.0, 40.0),
-                                decoration: const BoxDecoration(
-                                  color: Colors.transparent,
+                                decoration: BoxDecoration(
+                                  color: AuthService.instance.isLoggedIn
+                                      ? Colors.transparent
+                                      : AppColors.inputFill,
                                   shape: BoxShape.circle,
                                 ),
                                 child: Icon(
-                                  Icons.person_rounded,
-                                  size: (32.0 * scale).clamp(32.0, 40.0),
-                                  color: AppColors.textDark,
+                                  AuthService.instance.isLoggedIn
+                                      ? Icons.person_rounded
+                                      : Icons.login_rounded,
+                                  size: AuthService.instance.isLoggedIn
+                                      ? (32.0 * scale).clamp(32.0, 40.0)
+                                      : (18.0 * scale).clamp(18.0, 22.0),
+                                  color: AuthService.instance.isLoggedIn
+                                      ? AppColors.textDark
+                                      : AppColors.primary,
                                 ),
                               ),
                             ],

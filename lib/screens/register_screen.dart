@@ -96,10 +96,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
             'Registration successful! Please sign in with your account.',
           ),
         );
-        Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (_) => LoginScreen(initialEmail: email)),
-          (route) => false,
-        );
+        if (Navigator.of(context).canPop()) {
+          Navigator.of(context).pop(email);
+        } else {
+          Navigator.of(context).pushReplacement(
+            MaterialPageRoute(builder: (_) => LoginScreen(initialEmail: email)),
+          );
+        }
       } else {
         _showFeedback(result.message, isError: true);
       }

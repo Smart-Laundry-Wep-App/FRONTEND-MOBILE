@@ -12,6 +12,7 @@ import 'screens/promo_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/register_screen.dart';
 import 'screens/riwayat_pesanan_screen.dart';
+import 'screens/welcome_screen.dart';
 
 import 'services/api_config.dart';
 import 'services/auth_service.dart';
@@ -67,7 +68,7 @@ class SCASmartLaundryApp extends StatelessWidget {
               ? const ScreenPreviewShell()
               : (AuthService.instance.isLoggedIn
                     ? const DashboardScreen()
-                    : const LoginScreen()),
+                    : const WelcomeScreen()),
         );
       },
     );
@@ -88,6 +89,7 @@ class _ScreenPreviewShellState extends State<ScreenPreviewShell> {
   int _activeScreenIndex = 0;
 
   final List<Widget> _screens = const [
+    WelcomeScreen(),
     LoginScreen(),
     RegisterScreen(),
     DashboardScreen(),
@@ -99,6 +101,7 @@ class _ScreenPreviewShellState extends State<ScreenPreviewShell> {
   ];
 
   List<String> get _screenTitles => [
+    'Welcome',
     LanguageService.tr('nav_login'),
     LanguageService.tr('nav_register'),
     LanguageService.tr('nav_dashboard'),

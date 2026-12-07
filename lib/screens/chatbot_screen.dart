@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../constants/colors.dart';
 import '../services/api_service.dart';
 import '../services/language_service.dart';
+import '../widgets/custom_icons.dart';
 import 'gps_tracking_screen.dart';
 
 class ChatBotScreen extends StatefulWidget {
@@ -228,12 +229,7 @@ class _ChatBotScreenState extends State<ChatBotScreen> {
                   ),
                 ),
                 const SizedBox(width: 14),
-                Image.asset(
-                  'assets/images/group_45.png',
-                  width: 46,
-                  height: 46,
-                  fit: BoxFit.contain,
-                ),
+                const CleanBotMascotAvatar(size: 46),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
@@ -353,12 +349,7 @@ class _ChatBotScreenState extends State<ChatBotScreen> {
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
       child: Row(
         children: [
-          Image.asset(
-            'assets/images/group_45.png',
-            width: 30,
-            height: 30,
-            fit: BoxFit.contain,
-          ),
+          const CleanBotMascotAvatar(size: 30),
           const SizedBox(width: 8),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -481,12 +472,7 @@ class _ChatBotScreenState extends State<ChatBotScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Image.asset(
-            'assets/images/group_45.png',
-            width: 34,
-            height: 34,
-            fit: BoxFit.contain,
-          ),
+          const CleanBotMascotAvatar(size: 34),
           const SizedBox(width: 6),
           Flexible(
             child: Column(

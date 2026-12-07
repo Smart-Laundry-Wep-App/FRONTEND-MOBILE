@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../constants/colors.dart';
 import '../services/api_service.dart';
 import '../services/language_service.dart';
+import '../widgets/custom_icons.dart';
 import 'chatbot_screen.dart';
 
 class PusatBantuanScreen extends StatefulWidget {
@@ -107,12 +108,7 @@ class _PusatBantuanScreenState extends State<PusatBantuanScreen> {
                   child: Column(
                     children: [
                       _HelpOption(
-                        icon: Image.asset(
-                          'assets/images/group_45.png',
-                          width: 120,
-                          height: 120,
-                          fit: BoxFit.contain,
-                        ),
+                        icon: const CleanBotMascotAvatar(size: 120),
                         title: _helpCenter['bot']?['name'] as String? ??
                             LanguageService.text(
                               'CleanBOT Asisten 24/7',

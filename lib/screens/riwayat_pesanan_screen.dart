@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../constants/colors.dart';
 import '../models/laundry_models.dart';
 import '../services/api_service.dart';
+import '../services/auth_service.dart';
 import '../services/language_service.dart';
 import '../widgets/app_bottom_nav_bar.dart';
 import '../widgets/custom_icons.dart';
@@ -10,6 +11,7 @@ import 'dashboard_screen.dart';
 import 'gps_tracking_screen.dart';
 import 'info_layanan_screen.dart';
 import 'jam_operasional_screen.dart';
+import 'login_screen.dart';
 import 'order_flow_screens.dart';
 import 'profile_screen.dart';
 
@@ -425,12 +427,41 @@ class _RiwayatPesananScreenState extends State<RiwayatPesananScreen> {
                                     ),
                                     const SizedBox(height: 12),
                                     ElevatedButton(
-                                      onPressed: _loadOrders,
+                                      onPressed: AuthService.instance.isLoggedIn
+                                          ? _loadOrders
+                                          : () async {
+                                              final loggedIn =
+                                                  await Navigator.of(
+                                                    context,
+                                                  ).push<bool>(
+                                                    MaterialPageRoute<bool>(
+                                                      builder: (_) =>
+                                                          const LoginScreen(
+                                                            returnOnSuccess:
+                                                                true,
+                                                          ),
+                                                    ),
+                                                  );
+                                              if (loggedIn == true &&
+                                                  mounted) {
+                                                _loadOrders();
+                                              }
+                                            },
                                       style: ElevatedButton.styleFrom(
                                         backgroundColor: AppColors.primary,
                                         foregroundColor: Colors.white,
                                       ),
-                                      child: Text(LanguageService.text('Coba Lagi', 'Retry')),
+                                      child: Text(
+                                        AuthService.instance.isLoggedIn
+                                            ? LanguageService.text(
+                                                'Coba Lagi',
+                                                'Retry',
+                                              )
+                                            : LanguageService.text(
+                                                'Masuk Akun',
+                                                'Sign In',
+                                              ),
+                                      ),
                                     ),
                                   ],
                                 ),

@@ -502,51 +502,43 @@ class LayoutGridIcon extends StatelessWidget {
   }
 }
 
-/// Custom Painter for Jam Kerja (Clock with Circular Arrow)
+/// Custom Painter for Jam Kerja (Clean Symmetric Clock Icon)
 class ClockArrowPainter extends CustomPainter {
   final Color color;
   final double strokeWidth;
 
   ClockArrowPainter({
     this.color = AppColors.textDark,
-    this.strokeWidth = 2.0,
+    this.strokeWidth = 1.85,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
+    final s = size.width / 22.0;
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth
+      ..strokeWidth = strokeWidth * s
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 
     final center = Offset(size.width / 2, size.height / 2);
-    final radius = size.width * 0.38;
+    final radius = size.width * 0.40;
 
-    // Arc with arrow (nearly full circle)
-    final arcPath = Path();
-    arcPath.addArc(
-      Rect.fromCircle(center: center, radius: radius),
-      -math.pi * 0.4,
-      math.pi * 1.7,
+    // Clean full outer clock circle
+    canvas.drawCircle(center, radius, paint);
+
+    // Crisp clock hands (12 o'clock and ~4 o'clock)
+    canvas.drawLine(
+      center,
+      Offset(center.dx, center.dy - radius * 0.56),
+      paint,
     );
-    canvas.drawPath(arcPath, paint);
-
-    // Arrowhead at top
-    final arrowTip = Offset(
-      center.dx + radius * math.cos(-math.pi * 0.4),
-      center.dy + radius * math.sin(-math.pi * 0.4),
+    canvas.drawLine(
+      center,
+      Offset(center.dx + radius * 0.44, center.dy + radius * 0.24),
+      paint,
     );
-    final arrowPath = Path();
-    arrowPath.moveTo(arrowTip.dx - 3, arrowTip.dy - 6);
-    arrowPath.lineTo(arrowTip.dx + 4, arrowTip.dy);
-    arrowPath.lineTo(arrowTip.dx + 1, arrowTip.dy + 6);
-    canvas.drawPath(arrowPath, paint);
-
-    // Clock hands
-    canvas.drawLine(center, Offset(center.dx, center.dy - radius * 0.55), paint);
-    canvas.drawLine(center, Offset(center.dx + radius * 0.45, center.dy), paint);
   }
 
   @override
@@ -1251,6 +1243,306 @@ class CouponTicketIcon extends StatelessWidget {
       color: color,
     );
   }
+}
+
+/// High-definition vector mascot avatar for CleanBOT
+class CleanBotMascotAvatar extends StatelessWidget {
+  final double size;
+
+  const CleanBotMascotAvatar({super.key, this.size = 46});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        size: Size(size, size),
+        painter: const _CleanBotMascotPainter(),
+      ),
+    );
+  }
+}
+
+class _CleanBotMascotPainter extends CustomPainter {
+  const _CleanBotMascotPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = math.min(size.width, size.height) / 120.0;
+    canvas.save();
+    canvas.translate(
+      (size.width - 120.0 * s) / 2,
+      (size.height - 120.0 * s) / 2,
+    );
+    canvas.scale(s, s);
+
+    const center = Offset(60, 60);
+    const radius = 58.0;
+    final clipPath = Path()
+      ..addOval(Rect.fromCircle(center: center, radius: radius));
+
+    canvas.save();
+    canvas.clipPath(clipPath);
+
+    // Sky-blue circular backdrop matching mascot badge
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..shader = const RadialGradient(
+          center: Alignment(-0.25, -0.35),
+          radius: 1.05,
+          colors: [Color(0xFF1CB0F6), Color(0xFF068AD8), Color(0xFF046EB8)],
+        ).createShader(Rect.fromCircle(center: center, radius: radius)),
+    );
+
+    final outlinePaint = Paint()
+      ..color = const Color(0xFF0B253A)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    // Dark slate-navy turtle shell peeking behind shoulders & sides
+    final shellRect = const Rect.fromLTWH(20, 62, 80, 74);
+    canvas.drawOval(
+      shellRect,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF334155), Color(0xFF1E293B)],
+        ).createShader(shellRect),
+    );
+    canvas.drawOval(shellRect, outlinePaint);
+
+    // Waving right arm (viewer's left)
+    canvas.save();
+    canvas.translate(25, 81);
+    canvas.rotate(-0.62);
+    final leftArm = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(-7, -18, 15, 28),
+      const Radius.circular(8),
+    );
+    canvas.drawRRect(
+      leftArm,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF28E6F7), Color(0xFF00B4CC)],
+        ).createShader(const Rect.fromLTWH(-7, -18, 15, 28)),
+    );
+    canvas.drawRRect(leftArm, outlinePaint);
+    canvas.restore();
+
+    // Left arm (viewer's right)
+    canvas.save();
+    canvas.translate(93, 97);
+    canvas.rotate(-0.42);
+    final rightArm = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(-7, -14, 15, 27),
+      const Radius.circular(8),
+    );
+    canvas.drawRRect(
+      rightArm,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF28E6F7), Color(0xFF00B4CC)],
+        ).createShader(const Rect.fromLTWH(-7, -14, 15, 27)),
+    );
+    canvas.drawRRect(rightArm, outlinePaint);
+    canvas.restore();
+
+    // Blue T-shirt torso + sleeves
+    final shirtPath = Path()
+      ..moveTo(41, 75)
+      ..lineTo(79, 75)
+      ..lineTo(95, 89)
+      ..lineTo(86, 102)
+      ..lineTo(80, 97)
+      ..lineTo(82, 124)
+      ..lineTo(38, 124)
+      ..lineTo(40, 97)
+      ..lineTo(34, 102)
+      ..lineTo(25, 89)
+      ..close();
+    canvas.drawPath(
+      shirtPath,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF0EA5E9), Color(0xFF0284C7)],
+        ).createShader(const Rect.fromLTWH(25, 75, 70, 50)),
+    );
+    canvas.drawPath(shirtPath, outlinePaint);
+
+    // Shirt collar rib
+    canvas.drawArc(
+      const Rect.fromLTWH(49, 71, 22, 10),
+      0.05,
+      math.pi - 0.1,
+      false,
+      Paint()
+        ..color = const Color(0xFF0369A1)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.4
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // White SCA circular emblem on chest
+    canvas.drawCircle(
+      const Offset(60, 97),
+      9.2,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.94)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.1,
+    );
+    canvas.drawArc(
+      Rect.fromCircle(center: const Offset(60, 97.5), radius: 5.5),
+      math.pi * 0.15,
+      math.pi * 1.15,
+      false,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.94)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawLine(
+      const Offset(47, 111),
+      const Offset(73, 111),
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.85)
+        ..strokeWidth = 1.8
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // Neck shadow
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(51, 69, 18, 10),
+        const Radius.circular(5),
+      ),
+      Paint()..color = const Color(0xFF009FB8),
+    );
+
+    // Cute round turtle head
+    const headRect = Rect.fromLTWH(25, 16, 70, 59);
+    final headRRect = RRect.fromRectAndRadius(
+      headRect,
+      const Radius.circular(30),
+    );
+    canvas.drawRRect(
+      headRRect,
+      Paint()
+        ..shader = const RadialGradient(
+          center: Alignment(-0.2, -0.45),
+          radius: 0.95,
+          colors: [
+            Color(0xFF5CEFFF),
+            Color(0xFF0AD8EE),
+            Color(0xFF00AFC9),
+          ],
+          stops: [0.0, 0.58, 1.0],
+        ).createShader(headRect),
+    );
+    canvas.drawRRect(headRRect, outlinePaint);
+
+    // Glossy forehead highlight
+    canvas.save();
+    canvas.translate(58, 22);
+    canvas.rotate(-0.08);
+    canvas.drawOval(
+      const Rect.fromLTWH(-12, -3.5, 24, 6.5),
+      Paint()..color = Colors.white.withValues(alpha: 0.58),
+    );
+    canvas.restore();
+
+    // Soft rosy-cyan cheeks
+    final cheekPaint = Paint()..color = const Color(0xFF67E8F9).withValues(alpha: 0.55);
+    canvas.drawOval(const Rect.fromLTWH(31, 47, 11, 6.5), cheekPaint);
+    canvas.drawOval(const Rect.fromLTWH(78, 47, 11, 6.5), cheekPaint);
+
+    // Cute eyebrows
+    final browPaint = Paint()
+      ..color = const Color(0xFF0A2238)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(
+      const Rect.fromLTWH(37, 29, 12, 6),
+      math.pi * 1.15,
+      math.pi * 0.7,
+      false,
+      browPaint,
+    );
+    canvas.drawArc(
+      const Rect.fromLTWH(71, 29, 12, 6),
+      math.pi * 1.15,
+      math.pi * 0.7,
+      false,
+      browPaint,
+    );
+
+    // Big glossy eyes + catchlights
+    _drawEye(canvas, const Offset(44.5, 42.5));
+    _drawEye(canvas, const Offset(75.5, 42.5));
+
+    // Tiny nostrils
+    final nostrilPaint = Paint()..color = const Color(0xFF0B253A);
+    canvas.drawCircle(const Offset(56.5, 45.5), 1.3, nostrilPaint);
+    canvas.drawCircle(const Offset(63.5, 45.5), 1.3, nostrilPaint);
+
+    // Happy open smiling mouth + tongue
+    final mouthPath = Path()
+      ..moveTo(50, 52)
+      ..quadraticBezierTo(60, 53.5, 70, 52)
+      ..quadraticBezierTo(70.5, 64.5, 60, 64.5)
+      ..quadraticBezierTo(49.5, 64.5, 50, 52)
+      ..close();
+    canvas.save();
+    canvas.clipPath(mouthPath);
+    canvas.drawPath(mouthPath, Paint()..color = const Color(0xFF091B2E));
+    canvas.drawOval(
+      const Rect.fromLTWH(53, 57.5, 14, 9),
+      Paint()..color = const Color(0xFF38BDF8),
+    );
+    canvas.restore();
+    canvas.drawPath(
+      mouthPath,
+      Paint()
+        ..color = const Color(0xFF0B253A)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6,
+    );
+
+    canvas.restore(); // end circle clip
+    canvas.restore();
+  }
+
+  void _drawEye(Canvas canvas, Offset center) {
+    final eyeRect = Rect.fromCenter(center: center, width: 12.8, height: 14.2);
+    canvas.drawOval(eyeRect, Paint()..color = const Color(0xFF08192B));
+    canvas.drawCircle(
+      Offset(center.dx - 2.3, center.dy - 2.8),
+      2.6,
+      Paint()..color = Colors.white,
+    );
+    canvas.drawCircle(
+      Offset(center.dx + 2.3, center.dy + 2.6),
+      1.2,
+      Paint()..color = Colors.white.withValues(alpha: 0.9),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _CleanBotMascotPainter oldDelegate) => false;
 }
 
 
