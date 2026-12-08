@@ -5,6 +5,7 @@ import '../constants/colors.dart';
 import 'api_service.dart';
 import 'auth_service.dart';
 import 'language_service.dart';
+import 'system_notification_service.dart';
 
 class NotificationPopupService extends ChangeNotifier {
   NotificationPopupService._();
@@ -24,6 +25,22 @@ class NotificationPopupService extends ChangeNotifier {
     final settings = AuthService.instance.currentUser?['notification_settings'];
     if (settings is Map && settings.containsKey('Notifikasi Umum')) {
       return settings['Notifikasi Umum'] != false;
+    }
+    return true;
+  }
+
+  bool get _soundEnabled {
+    final settings = AuthService.instance.currentUser?['notification_settings'];
+    if (settings is Map && settings.containsKey('Suara')) {
+      return settings['Suara'] == true;
+    }
+    return true;
+  }
+
+  bool get _vibrateEnabled {
+    final settings = AuthService.instance.currentUser?['notification_settings'];
+    if (settings is Map && settings.containsKey('Getar')) {
+      return settings['Getar'] != false;
     }
     return true;
   }
@@ -68,7 +85,19 @@ class NotificationPopupService extends ChangeNotifier {
         return;
       }
 
-      // Tampilkan notifikasi terbaru dalam dialog popup dan tandai seluruh notifikasi baru sebagai sudah muncul
+      // Tampilkan notifikasi sistem HP + dialog popup untuk notifikasi baru
+      for (final item in unseen.take(3)) {
+        final rawId = '${item['id'] ?? ''}';
+        final notifIntId = rawId.hashCode & 0x7fffffff;
+        await SystemNotificationService.instance.showSystemNotification(
+          id: notifIntId,
+          title: '${item['title'] ?? 'SCA Smart Laundry'}',
+          body: '${item['message'] ?? ''}',
+          playSound: _soundEnabled,
+          vibrate: _vibrateEnabled,
+        );
+      }
+
       final latest = unseen.first;
       for (final item in unseen) {
         final nid = '${item['id'] ?? ''}';

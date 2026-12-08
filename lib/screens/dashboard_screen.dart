@@ -8,6 +8,7 @@ import '../services/api_service.dart';
 import '../services/auth_service.dart';
 import '../services/language_service.dart';
 import '../services/notification_popup_service.dart';
+import '../services/system_notification_service.dart';
 import '../widgets/app_bottom_nav_bar.dart';
 import '../widgets/custom_icons.dart';
 import '../widgets/profile_guard.dart';
@@ -45,6 +46,9 @@ class _DashboardScreenState extends State<DashboardScreen>
     _startNotificationPolling();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
+        if (AuthService.instance.isLoggedIn) {
+          SystemNotificationService.instance.requestPermissionOnce();
+        }
         _checkNotificationsPopup();
       }
     });
@@ -93,6 +97,9 @@ class _DashboardScreenState extends State<DashboardScreen>
       setState(() {});
       _startNotificationPolling();
       _loadDashboardData();
+      if (AuthService.instance.isLoggedIn) {
+        SystemNotificationService.instance.requestPermissionOnce();
+      }
       _checkNotificationsPopup();
     }
   }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../constants/colors.dart';
 import '../services/language_service.dart';
+import '../services/system_notification_service.dart';
 
 class NotificationSettingsScreen extends StatefulWidget {
   final Map<String, bool> initialSettings;
@@ -19,7 +20,10 @@ class NotificationSettingsScreen extends StatefulWidget {
 }
 
 class _NotificationSettingsScreenState
-    extends State<NotificationSettingsScreen> {
+    extends State<NotificationSettingsScreen>
+    with WidgetsBindingObserver {
+  bool _systemPermissionGranted = false;
+  bool _checkingPermission = true;
   static const Map<String, bool> _defaultSettings = {
     'Notifikasi Umum': true,
     'Suara': false,
@@ -74,9 +78,51 @@ class _NotificationSettingsScreenState
     return _enLabels[key] ?? key;
   }
 
-  void _updateSetting(String label, bool value) {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _refreshSystemPermission();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      _refreshSystemPermission();
+    }
+  }
+
+  Future<void> _refreshSystemPermission() async {
+    final granted =
+        await SystemNotificationService.instance.isPermissionGranted();
+    if (mounted) {
+      setState(() {
+        _systemPermissionGranted = granted;
+        _checkingPermission = false;
+      });
+    }
+  }
+
+  Future<void> _requestSystemPermission() async {
+    final granted = await SystemNotificationService.instance.requestPermission();
+    if (!granted) {
+      await SystemNotificationService.instance.openSystemNotificationSettings();
+    }
+    await _refreshSystemPermission();
+  }
+
+  Future<void> _updateSetting(String label, bool value) async {
     setState(() => _settings[label] = value);
     widget.onSettingsChanged(Map<String, bool>.of(_settings));
+    if (label == 'Notifikasi Umum' && value) {
+      await _requestSystemPermission();
+    }
   }
 
   @override
@@ -133,6 +179,8 @@ class _NotificationSettingsScreenState
                     padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
                     child: Column(
                       children: [
+                        _buildSystemPermissionCard(),
+                        const SizedBox(height: 12),
                         for (var index = 0; index < _groups.length; index++) ...[
                           _buildGroup(_groups[index]),
                           if (index < _groups.length - 1)
@@ -147,6 +195,115 @@ class _NotificationSettingsScreenState
           ),
         );
       },
+    );
+  }
+
+  Widget _buildSystemPermissionCard() {
+    final granted = _systemPermissionGranted;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: granted
+            ? const Color(0xFFF0FDF4)
+            : AppColors.inputFill,
+        border: Border.all(
+          color: granted
+              ? const Color(0xFF86EFAC)
+              : const Color(0xFF8993FF),
+          width: 1,
+        ),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: granted
+                  ? const Color(0xFFDCFCE7)
+                  : AppColors.primary.withValues(alpha: 0.12),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              granted
+                  ? Icons.notifications_active_rounded
+                  : Icons.notifications_off_outlined,
+              size: 18,
+              color: granted ? const Color(0xFF15803D) : AppColors.primary,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  LanguageService.text(
+                    'Akses Notifikasi Sistem HP',
+                    'Device System Notifications',
+                  ),
+                  style: const TextStyle(
+                    fontFamily: 'Poppins',
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textDark,
+                  ),
+                ),
+                Text(
+                  _checkingPermission
+                      ? LanguageService.text('Memeriksa izin...', 'Checking permission...')
+                      : granted
+                          ? LanguageService.text(
+                              'Diizinkan — Notifikasi akan muncul di bar HP.',
+                              'Allowed — Notifications appear in device tray.',
+                            )
+                          : LanguageService.text(
+                              'Belum diizinkan — Ketuk untuk mengizinkan akses.',
+                              'Not allowed — Tap to grant system access.',
+                            ),
+                  style: const TextStyle(
+                    fontFamily: 'Poppins',
+                    fontSize: 9.5,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          TextButton(
+            key: const Key('system-notif-permission-btn'),
+            onPressed: _requestSystemPermission,
+            style: TextButton.styleFrom(
+              backgroundColor:
+                  granted ? Colors.white : AppColors.primary,
+              foregroundColor:
+                  granted ? const Color(0xFF15803D) : Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+                side: granted
+                    ? const BorderSide(color: Color(0xFF86EFAC))
+                    : BorderSide.none,
+              ),
+            ),
+            child: Text(
+              granted
+                  ? LanguageService.text('Atur', 'Settings')
+                  : LanguageService.text('Izinkan', 'Allow'),
+              style: const TextStyle(
+                fontFamily: 'Poppins',
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
