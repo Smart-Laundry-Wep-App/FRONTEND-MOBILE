@@ -34,7 +34,8 @@ void main() {
 
     // Back to WelcomeScreen, then tap "Masuk Tanpa Daftar" -> DashboardScreen
     await tester.tap(find.byIcon(Icons.arrow_back_rounded));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
     await tester.tap(find.byKey(const Key('welcome-guest-button')));
     await tester.pumpAndSettle();
     expect(find.byType(DashboardScreen), findsOneWidget);
@@ -44,6 +45,37 @@ void main() {
     await tester.tap(find.byIcon(Icons.add));
     await tester.pumpAndSettle();
     expect(find.byType(LoginScreen), findsOneWidget);
+  });
+
+  testWidgets('WelcomeScreen parallax PageView transitions smoothly across all 3 slides', (
+    WidgetTester tester,
+  ) async {
+    await AuthService.instance.logout();
+    await tester.pumpWidget(const MaterialApp(home: WelcomeScreen()));
+    await tester.pump(const Duration(milliseconds: 600));
+
+    expect(
+      find.text('Pengalaman Laundry yang Menyenangkan Bersama SCA!'),
+      findsOneWidget,
+    );
+
+    // Swipe to Slide 2
+    await tester.drag(find.byType(PageView), const Offset(-450, 0));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(
+      find.text('Antar-Jemput Kurir & Lacak Lokasi Real-Time'),
+      findsOneWidget,
+    );
+
+    // Swipe to Slide 3
+    await tester.drag(find.byType(PageView), const Offset(-450, 0));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(
+      find.text('Penimbangan Fleksibel & Pembayaran Praktis'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Order flow selects a service before its category', (
